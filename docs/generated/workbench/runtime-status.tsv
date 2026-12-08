@@ -2,6 +2,9 @@
 # Model receipts are not runtime evidence. A runtime cell is missing until a
 # direct runtime receipt exists; a blocked cell names the exact prerequisite.
 # No cell is inferred from another surface.
+# The exact-Chromium cells ran the pinned Chrome for Testing 149.0.7827.53
+# through the DevTools protocol with the production Trunk 0.21.14 /
+# wasm-bindgen 0.2.121 bundles; see tools/check-workbench-browser.sh.
 # The Iced X11 cell ran under Xvfb :99 with the host Nix libX11/libxcb/
 # libxkbcommon/libXcursor/libXrandr/libXi/libXinerama/libXext/libXrender/
 # libXfixes directories on LD_LIBRARY_PATH; see tools/run-workbench-smoke.sh.
@@ -16,7 +19,7 @@ iced-linux-x11	pass	target/workbench-evidence/iced-workbench-x11.receipt sha256=
 iced-linux-wayland	blocked	-	winit reports WaylandError(Connection(NoWaylandLib)); the X11 Xvfb cell is the recorded Linux run
 mobile-iced-android	blocked	-	no adb device; ANDROID_NDK_HOME, ANDROID_NDK_ROOT, and ANDROID_HOME unset, so cargo check fails on missing aarch64-linux-android-clang; only the shared iced-workbench update path is host-tested
 pixel-9-pro-fold-android	blocked	-	adb devices lists no device; ANDROID_HOME, ANDROID_NDK_HOME, and JAVA_HOME unset; no Android build or run performed
-meteorite-exact-chromium	missing	-	build a dx met-workbench bundle and run the exact-Chromium scenario harness
-ratzilla-exact-chromium	missing	-	build a dx rat-workbench bundle and run the exact-Chromium scenario harness
-portal-exact-chromium-keyboard-tree	missing	-	add a portal browser bundle and run the exact-Chromium keyboard/tree scenario harness
+meteorite-exact-chromium	blocked	-	Ratzilla 0.3.1 DOM backend panics at backend/dom.rs:321 (index out of bounds: len 2604, index 2604): the embedded mount measured backend_size 203x55 cells and a later re-measure allocated 93x28 cells without resizing the terminal buffer; the DOM cell stays blocked until the backend keeps allocation and buffer in lockstep
+ratzilla-exact-chromium	pass	target/workbench-evidence/rat-workbench-exact-chromium.receipt sha256=e4f6f9a6c65a78a51f97251511c8b56f2a2f69ae2260e3604c86157db5b7468b	-
+portal-exact-chromium-keyboard-tree	blocked	-	Ratzilla 0.3.1 DOM backend panics at backend/dom.rs:321 (index out of bounds: len 2604, index 2604): keyboard tree selection in the embedded pane cannot be observed while the backend re-measures 93x28 cells over its 203x55 allocation; the portal scenario stays unticked
 windows-macos-ios	missing	-	out of scope for this change

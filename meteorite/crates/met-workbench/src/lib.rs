@@ -164,7 +164,7 @@ pub fn app() -> Element {
                         id: portal::EMBEDDED_HOST_ID,
                         "data-workbench-embedded": "true",
                         "data-workbench-embedded-tree": "{tree_selected}",
-                        style: "min-height: 420px; border: 1px solid #555; padding: 4px;",
+                        style: "width: 720px; height: 420px; border: 1px solid #555; padding: 4px;",
                     }
                 }
             }
@@ -256,14 +256,26 @@ mod embedded {
 
     use dioxus::prelude::*;
     use rats_workbench::message::SurfaceInput;
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
 
     use crate::portal::{EMBEDDED_HOST_ID, PortalHost};
+
+    /// Delay before the terminal measures its host.
+    ///
+    /// Ratzilla 0.3.1 measures the host once at construction and re-measures on
+    /// window resize without resizing the live terminal buffer. Mounting before
+    /// the Dioxus layout settles measured a stale cell size and the first
+    /// re-measure overran the allocated grid, so the portal waits for a stable
+    /// frame before creating the only mount.
+    const MOUNT_DELAY_MILLIS: i32 = 100;
 
     /// Mounts the display-only Ratzilla pane over the host-owned model.
     pub fn use_mount(mut host: Signal<PortalHost>) {
         let projection = use_hook(|| host.read().pane_projection());
         let callback: Rc<RefCell<Option<Box<dyn FnMut(SurfaceInput)>>>> =
             use_hook(|| Rc::new(RefCell::new(None)));
+        let mounted = use_hook(|| Rc::new(std::cell::Cell::new(false)));
         let input_callback = Rc::clone(&callback);
         if callback.borrow().is_none() {
             *callback.borrow_mut() = Some(Box::new(move |input| {
@@ -271,11 +283,35 @@ mod embedded {
             }));
         }
         use_effect(move || {
-            let _ = rat_workbench::web::mount_external(
-                EMBEDDED_HOST_ID,
-                Rc::clone(&projection),
-                Rc::clone(&input_callback),
-            );
+            if mounted.get() {
+                return;
+            }
+            mounted.set(true);
+            if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+                let mounts = document
+                    .body()
+                    .and_then(|body| body.get_attribute("data-workbench-mounts"))
+                    .and_then(|value| value.parse::<u32>().ok())
+                    .unwrap_or(0);
+                if let Some(body) = document.body() {
+                    let _ = body.set_attribute("data-workbench-mounts", &(mounts + 1).to_string());
+                }
+            }
+            let mount_projection = Rc::clone(&projection);
+            let mount_input = Rc::clone(&input_callback);
+            let mount = Closure::once_into_js(move || {
+                let _ = rat_workbench::web::mount_external(
+                    EMBEDDED_HOST_ID,
+                    mount_projection,
+                    mount_input,
+                );
+            });
+            if let Some(window) = web_sys::window() {
+                let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+                    mount.unchecked_ref::<js_sys::Function>(),
+                    MOUNT_DELAY_MILLIS,
+                );
+            }
         });
     }
 }

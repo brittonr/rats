@@ -63,9 +63,9 @@ Runtime receipts are written by `tools/run-workbench-smoke.sh`:
 | Iced Linux X11 smoke | pass | `iced-workbench-x11.receipt` under `Xvfb :99`; host Nix X11 libraries on `LD_LIBRARY_PATH` |
 | Iced Linux Wayland smoke | blocked | winit reports `WaylandError(Connection(NoWaylandLib))`; the X11 Xvfb cell is the recorded Linux run |
 | Mobile Android shell | blocked | no adb device and unset `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `ANDROID_HOME`; `cargo check --target aarch64-linux-android` fails on the missing `aarch64-linux-android-clang`; only the shared Iced update path is host-tested |
-| Meteorite exact-Chromium runtime | missing | next action: build a `dx` `met-workbench` bundle and run the exact-Chromium scenario harness |
-| Ratzilla exact-Chromium runtime | missing | next action: build a `dx` `rat-workbench` bundle and run the exact-Chromium scenario harness |
-| Portal exact-Chromium keyboard/tree test | missing | next action: add a portal browser bundle and run the exact-Chromium keyboard/tree harness; the host test covers host-owned projection, dispatch, and time travel |
+| Meteorite exact-Chromium runtime | blocked | Ratzilla 0.3.1 DOM backend panics at `backend/dom.rs:321` (`index out of bounds: len 2604, index 2604`): the embedded mount measured `backend_size` 203x55 cells and a later re-measure allocated 93x28 cells without resizing the terminal buffer; the DOM/portal cells stay blocked until allocation and buffer stay in lockstep |
+| Ratzilla exact-Chromium runtime | pass | `target/workbench-evidence/rat-workbench-exact-chromium.receipt` sha256=`e4f6f9a6…b7468b` from `./tools/check-workbench-browser.sh ratzilla`; Trunk 0.21.14 + wasm-bindgen 0.2.121 bundle in Chromium 149.0.7827.53 over CDP, exactly one dispatch, one grid, `surface=rat-workbench`, `binding=standalone` |
+| Portal exact-Chromium keyboard/tree test | blocked | same Ratzilla 0.3.1 `backend/dom.rs:321` panic (`len 2604, index 2604`) in the embedded pane; the host test still covers host-owned projection, dispatch, and time travel, but the browser keyboard/tree scenario is not observed |
 | Pixel 9 Pro Fold Android run | blocked | `adb devices` lists no device and `ANDROID_HOME`, `ANDROID_NDK_HOME`, `JAVA_HOME` are unset |
 | Windows, macOS, iOS | missing | out of scope for this change |
 

@@ -105,6 +105,20 @@ pub fn mount_external(
 ) -> io::Result<()> {
     let backend = DomBackend::new_by_id(host_id).map_err(io::Error::other)?;
     let mut terminal = Terminal::new(backend)?;
+    if let Some(host) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id(host_id))
+    {
+        let backend_size = terminal
+            .size()
+            .map(|size| format!("{}x{}", size.width, size.height))
+            .unwrap_or_else(|_| "unknown".to_string());
+        let _ = host.set_attribute("data-workbench-backend-size", &backend_size);
+        let _ = host.set_attribute(
+            "data-workbench-host-size",
+            &format!("{}x{}", host.client_width(), host.client_height()),
+        );
+    }
     let callback = Rc::clone(&on_input);
     let host = host_id.to_string();
     let tag_projection = Rc::clone(&projection);

@@ -38,6 +38,14 @@ The separate `browser-accessibility-runtime` profile mounts only maintained Ratc
 
 The separate heavy `browser-delivery` profile publishes self-contained release manifests and reviewed raw/gzip budgets for both maintained entries. It directly loads root and configured subpath bundles under selected MIME/CSP headers in exact Chromium and Firefox/Geckodriver coordinates. See `docs/browser-delivery-evidence.md` and `docs/generated/browser-delivery/`. This does not relabel development smoke, accessibility, persistence, application-effect permissions, security, performance, hosting, or release eligibility.
 
+## Workbench portal
+
+The Workbench portal is a separate application surface, not a showcase fixture row. `met-workbench` owns the Dioxus DOM pane and the one `PortalHost` session; `rat-workbench/web::mount_external` owns terminal construction and forwards normalized input. The DOM pane owns its keyboard events (`data-workbench-key-owner="dom-pane"`), and the embedded Ratzilla grid owns terminal key events, so one physical key event cannot dispatch twice into the single model. Both panes publish bounded `data-workbench-revision`, `data-workbench-tree-selected`, and `data-workbench-table-selected` facts from that one projection.
+
+`./tools/check-workbench-browser.sh ratzilla` builds the production `rat-workbench` Trunk bundle and records `target/workbench-evidence/rat-workbench-exact-chromium.receipt` (sha256 `e4f6f9a6c65a78a51f97251511c8b56f2a2f69ae2260e3604c86157db5b7468b`) in Chromium 149.0.7827.53 over the DevTools protocol. The receipt proves exactly one dispatch (`revision_delta=1`), exactly one grid, `surface=rat-workbench`, `binding=standalone`, and the same tree/table selection facts as the shared model. Two consecutive runs produce byte-identical bounded facts; missing-bundle and missing-browser negatives fail closed.
+
+The Meteorite DOM and portal keyboard/tree cells are blocked: Ratzilla 0.3.1 `DomBackend` measures the embedded host once at construction (`backend_size` 203x55 cells) and re-measures on window resize (93x28 cells) without resizing the live terminal buffer, then panics at `backend/dom.rs:321` (`index out of bounds: len 2604, index 2604`). `workbench_demo.portal.scenario` is not ticked. This rail does not claim native Dioxus parity, the portal cross-pane scenario, accessibility or screen-reader behavior, other browsers, targets, operating systems, or devices, pixel parity, performance, security, hosting, or release readiness.
+
 ## Validation behavior
 
 Positive catalog coverage verifies both browser entries, stable renderer labels, supported shared fixture IDs, launch/build commands, validation profile labels, and evidence links. Negative catalog coverage rejects duplicate entry IDs, missing renderer labels, missing launch or bundle commands, complete evidence without links, unsupported entries without reasons, and unknown fixture IDs without panicking or hiding the row.
