@@ -504,13 +504,22 @@ claimed.
 
 The same receipt records the #32 one-frame result on the pinned Chrome for
 Testing / SwiftShader harness: 60 of 60 animation-frame gaps at the 60 Hz
-cadence, p95 and max 15 ms on the receipt's 5 ms grid, an 8 ms whole
-animation-frame callback, an 8 ms camera-uniform write, an 8 ms order texture
-upload, an 8 ms sort-response task, no main-thread key build, and a 100 ms
-worker key-build-and-sort off the main thread. The same harness reported p95
-200 ms / max 500 ms before the change; instrumentation attributed the failure
+cadence, p95 and max 15 ms on the receipt's 5 ms grid, a one-frame (16 ms
+upper-bound) bucket for the whole animation-frame callback, the camera-uniform
+write, the order texture upload and the sort-response task, no main-thread key
+build, and a 100 ms worker key-build-and-sort off the main thread. The same
+harness reported p95 200 ms / max 500 ms before the change; instrumentation attributed the failure
 to 87 ms of CPU projection-and-pack plus up to 69 ms of main-thread key
 building per frame, not to the worker sort or the upload.
+
+The timing facts are measured on an isolated mount:
+`?splat_1m=1&splat_only=1m` suppresses the Gaussian, soft-triangle and mesh
+canvases, so only the 1M animation-frame loop is on the page. The harness
+asserts that those three canvas ids are absent before it starts the probe.
+The triangle, orbit, context-loss, listener and painted-frame facts then run
+on the default `?splat_1m=1` page, and both phases merge into one receipt body.
+The default page's four canvases therefore stay covered without adding their
+animation-frame work to the one-frame timing measurement.
 
 ## Unavailable backend decisions
 
@@ -560,7 +569,9 @@ checked capability receipt is
   bundle-size delta, and the one-frame result. On the 1M fixture the GPU
   transform and worker-owned keys hold the whole animation-frame callback and
   the sort-response task inside one 60 Hz frame; 60 of 60 measured frame gaps
-  sit at the 60 Hz cadence (p95 and max 15 ms on the receipt's 5 ms grid).
+  sit at the 60 Hz cadence (p95 and max 15 ms on the receipt's 5 ms grid). The
+  timing phase mounts only the 1M canvas (`splat_only=1m`); the triangle and
+  context facts run on the default page, merged into the same receipt.
   Desktop and mobile shell mounts of the Canvas 2D fallback remain open.
 - #33: the CPU slices and the GPU sort ship: degrees 0–3 SH with a quality cap,
   PLY `f_rest_*` round trips, CPU LOD/culling with target budgets,
