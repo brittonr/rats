@@ -41,12 +41,62 @@ pub struct BreadcrumbRibbonStyle {
     pub action_text: Color,
 }
 
-/// Renders a horizontal clickable breadcrumb ribbon for `trail`.
+impl BreadcrumbRibbonStyle {
+    /// Derives a theme-adaptive [`BreadcrumbRibbonStyle`] from an Iced [`Theme`].
+    #[must_use]
+    pub fn from_theme(theme: &Theme) -> Self {
+        let ext = theme.extended_palette();
+        let text_base = ext.background.base.text;
+        Self {
+            surface: ext.background.weak.color,
+            border: Color {
+                a: if ext.is_dark { 0.22 } else { 0.14 },
+                ..text_base
+            },
+            item_bg: ext.background.base.color,
+            active_bg: ext.primary.base.color,
+            text: text_base,
+            active_text: ext.primary.base.text,
+            muted: Color {
+                a: 0.62,
+                ..text_base
+            },
+            action_bg: ext.success.base.color,
+            action_text: ext.success.base.text,
+        }
+    }
+}
+
+/// Renders a horizontal clickable breadcrumb ribbon for `trail` using explicit colors.
+///
+/// `trail` and `action_label` are borrowed only for the duration of this call,
+/// so callers may build temporary trails inside `view()`.
 pub fn ribbon<'a, Message: Clone + 'a>(
-    trail: &'a BreadcrumbTrail,
+    trail: &BreadcrumbTrail,
     max_visible: usize,
-    action_label: Option<&'a str>,
+    action_label: Option<&str>,
     style: BreadcrumbRibbonStyle,
+    on_event: impl Fn(IcedBreadcrumbEvent) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    build_ribbon(trail, max_visible, action_label, Some(style), on_event)
+}
+
+/// Renders a horizontal clickable breadcrumb ribbon whose colors adapt
+/// automatically to the active Iced [`Theme`] (dark or light).
+pub fn ribbon_themed<'a, Message: Clone + 'a>(
+    trail: &BreadcrumbTrail,
+    max_visible: usize,
+    action_label: Option<&str>,
+    on_event: impl Fn(IcedBreadcrumbEvent) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    build_ribbon(trail, max_visible, action_label, None, on_event)
+}
+
+fn build_ribbon<'a, Message: Clone + 'a>(
+    trail: &BreadcrumbTrail,
+    max_visible: usize,
+    action_label: Option<&str>,
+    explicit: Option<BreadcrumbRibbonStyle>,
     on_event: impl Fn(IcedBreadcrumbEvent) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let window = trail.window(max_visible);
@@ -56,79 +106,98 @@ pub fn ribbon<'a, Message: Clone + 'a>(
         items = items.push(
             text(format!("+{} earlier ›", window.hidden_prefix))
                 .size(11)
-                .color(style.muted),
+                .style(move |theme: &Theme| {
+                    let s = explicit.unwrap_or_else(|| BreadcrumbRibbonStyle::from_theme(theme));
+                    text::Style {
+                        color: Some(s.muted),
+                    }
+                }),
         );
     }
 
     for (pos, (abs_idx, item)) in window.visible.into_iter().enumerate() {
         if pos > 0 {
-            items = items.push(text("›").size(12).color(style.muted));
+            items = items.push(text("›").size(12).style(move |theme: &Theme| {
+                let s = explicit.unwrap_or_else(|| BreadcrumbRibbonStyle::from_theme(theme));
+                text::Style {
+                    color: Some(s.muted),
+                }
+            }));
         }
         let is_active = window.active == Some(abs_idx);
-        let bg = if is_active {
-            style.active_bg
-        } else {
-            style.item_bg
-        };
-        let fg = if is_active {
-            style.active_text
-        } else {
-            style.text
-        };
         let label = match &item.badge {
             Some(badge) => format!("[{badge}] {}", item.label),
             None => item.label.clone(),
         };
-        let border_color = style.border;
-        let hop_btn = button(text(label).size(11).color(fg))
-            .padding(Padding {
-                top: 3.0,
-                right: 7.0,
-                bottom: 3.0,
-                left: 7.0,
-            })
-            .style(move |_theme: &Theme, _status| button::Style {
+        let hop_btn = button(text(label).size(11).style(move |theme: &Theme| {
+            let s = explicit.unwrap_or_else(|| BreadcrumbRibbonStyle::from_theme(theme));
+            text::Style {
+                color: Some(if is_active { s.active_text } else { s.text }),
+            }
+        }))
+        .padding(Padding {
+            top: 3.0,
+            right: 7.0,
+            bottom: 3.0,
+            left: 7.0,
+        })
+        .style(move |theme: &Theme, _status| {
+            let s = explicit.unwrap_or_else(|| BreadcrumbRibbonStyle::from_theme(theme));
+            let (bg, fg) = if is_active {
+                (s.active_bg, s.active_text)
+            } else {
+                (s.item_bg, s.text)
+            };
+            button::Style {
                 background: Some(Background::Color(bg)),
                 text_color: fg,
                 border: Border {
-                    color: border_color,
+                    color: s.border,
                     width: 1.0,
                     radius: 6.0.into(),
                 },
                 ..button::Style::default()
-            })
-            .on_press(on_event(IcedBreadcrumbEvent::Select(abs_idx)));
+            }
+        })
+        .on_press(on_event(IcedBreadcrumbEvent::Select(abs_idx)));
         items = items.push(hop_btn);
     }
 
     if let Some(action) = action_label {
         items = items.push(space::horizontal());
-        let action_bg = style.action_bg;
-        let action_fg = style.action_text;
-        let action_border = style.border;
-        let action_btn = button(text(action).size(11).color(action_fg))
-            .padding(Padding {
-                top: 4.0,
-                right: 9.0,
-                bottom: 4.0,
-                left: 9.0,
-            })
-            .style(move |_theme: &Theme, _status| button::Style {
-                background: Some(Background::Color(action_bg)),
-                text_color: action_fg,
+        let action_btn = button(
+            text(action.to_owned())
+                .size(11)
+                .style(move |theme: &Theme| {
+                    let s = explicit.unwrap_or_else(|| BreadcrumbRibbonStyle::from_theme(theme));
+                    text::Style {
+                        color: Some(s.action_text),
+                    }
+                }),
+        )
+        .padding(Padding {
+            top: 4.0,
+            right: 9.0,
+            bottom: 4.0,
+            left: 9.0,
+        })
+        .style(move |theme: &Theme, _status| {
+            let s = explicit.unwrap_or_else(|| BreadcrumbRibbonStyle::from_theme(theme));
+            button::Style {
+                background: Some(Background::Color(s.action_bg)),
+                text_color: s.action_text,
                 border: Border {
-                    color: action_border,
+                    color: s.border,
                     width: 1.0,
                     radius: 6.0.into(),
                 },
                 ..button::Style::default()
-            })
-            .on_press(on_event(IcedBreadcrumbEvent::Action));
+            }
+        })
+        .on_press(on_event(IcedBreadcrumbEvent::Action));
         items = items.push(action_btn);
     }
 
-    let surface = style.surface;
-    let border_color = style.border;
     container(row![items].width(Length::Fill))
         .width(Length::Fill)
         .padding(Padding {
@@ -137,14 +206,17 @@ pub fn ribbon<'a, Message: Clone + 'a>(
             bottom: 5.0,
             left: 8.0,
         })
-        .style(move |_theme: &Theme| container::Style {
-            background: Some(Background::Color(surface)),
-            border: Border {
-                color: border_color,
-                width: 1.0,
-                radius: 8.0.into(),
-            },
-            ..container::Style::default()
+        .style(move |theme: &Theme| {
+            let s = explicit.unwrap_or_else(|| BreadcrumbRibbonStyle::from_theme(theme));
+            container::Style {
+                background: Some(Background::Color(s.surface)),
+                border: Border {
+                    color: s.border,
+                    width: 1.0,
+                    radius: 8.0.into(),
+                },
+                ..container::Style::default()
+            }
         })
         .into()
 }

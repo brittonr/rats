@@ -44,6 +44,31 @@ pub struct TimelineStripStyle {
 }
 
 impl TimelineStripStyle {
+    /// Derives a theme-adaptive [`TimelineStripStyle`] from an Iced [`Theme`].
+    #[must_use]
+    pub fn from_theme(theme: &Theme) -> Self {
+        let ext = theme.extended_palette();
+        let text_base = ext.background.base.text;
+        let accent = ext.primary.base.color;
+        Self {
+            background: ext.background.weak.color,
+            rail: Color {
+                a: if ext.is_dark { 0.24 } else { 0.18 },
+                ..text_base
+            },
+            selected_bg: Color { a: 0.18, ..accent },
+            cursor: accent,
+            neutral: Color {
+                a: 0.55,
+                ..text_base
+            },
+            accent,
+            positive: ext.success.base.color,
+            warning: ext.warning.base.color,
+            danger: ext.danger.base.color,
+        }
+    }
+
     /// Resolves the color for a [`MarkerTone`].
     #[must_use]
     pub const fn tone_color(self, tone: MarkerTone) -> Color {
@@ -57,26 +82,45 @@ impl TimelineStripStyle {
     }
 }
 
-/// Renders an interactive annotated timeline strip for `model`.
+/// Renders an interactive annotated timeline strip for `model` using explicit
+/// colors.
+///
+/// `model` is borrowed only for the duration of this call, so callers may
+/// construct temporary [`TimelineStrip`] values inside `view()`.
 pub fn strip<'a, Message: Clone + 'a>(
-    model: &'a TimelineStrip,
+    model: &TimelineStrip,
     style: TimelineStripStyle,
     on_event: impl Fn(IcedTimelineEvent) -> Message + 'a,
 ) -> Element<'a, Message> {
     Element::new(StripWidget {
-        slots: model.slots(),
+        slots: model.slots().to_vec(),
         selected: model.selected_index(),
         max_events: model.max_slot_events(),
-        style,
+        style: Some(style),
+        on_event: Box::new(on_event),
+    })
+}
+
+/// Renders an interactive annotated timeline strip whose colors adapt
+/// automatically to the active Iced [`Theme`] (dark or light).
+pub fn strip_themed<'a, Message: Clone + 'a>(
+    model: &TimelineStrip,
+    on_event: impl Fn(IcedTimelineEvent) -> Message + 'a,
+) -> Element<'a, Message> {
+    Element::new(StripWidget {
+        slots: model.slots().to_vec(),
+        selected: model.selected_index(),
+        max_events: model.max_slot_events(),
+        style: None,
         on_event: Box::new(on_event),
     })
 }
 
 struct StripWidget<'a, Message> {
-    slots: &'a [TimelineSlot],
+    slots: Vec<TimelineSlot>,
     selected: Option<usize>,
     max_events: u32,
-    style: TimelineStripStyle,
+    style: Option<TimelineStripStyle>,
     on_event: Box<dyn Fn(IcedTimelineEvent) -> Message + 'a>,
 }
 
@@ -153,24 +197,27 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for StripWidget<'_, Message
         &self,
         _: &Tree,
         renderer: &mut iced::Renderer,
-        _: &Theme,
+        theme: &Theme,
         _: &renderer::Style,
         layout: Layout<'_>,
         _: mouse::Cursor,
         _: &Rectangle,
     ) {
+        let style = self
+            .style
+            .unwrap_or_else(|| TimelineStripStyle::from_theme(theme));
         let bounds = layout.bounds();
         renderer.fill_quad(
             renderer::Quad {
                 bounds,
                 border: Border {
-                    color: self.style.rail,
+                    color: style.rail,
                     width: 1.0,
                     radius: 6.0.into(),
                 },
                 ..renderer::Quad::default()
             },
-            self.style.background,
+            style.background,
         );
 
         let rail_y = bounds.y + bounds.height - 6.0;
@@ -184,7 +231,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for StripWidget<'_, Message
                 },
                 ..renderer::Quad::default()
             },
-            self.style.rail,
+            style.rail,
         );
 
         if self.slots.is_empty() {
@@ -215,7 +262,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for StripWidget<'_, Message
                         },
                         ..renderer::Quad::default()
                     },
-                    self.style.selected_bg,
+                    style.selected_bg,
                 );
                 let cx = slot_x + slot_w * 0.5 - 0.75;
                 renderer.fill_quad(
@@ -228,7 +275,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for StripWidget<'_, Message
                         },
                         ..renderer::Quad::default()
                     },
-                    self.style.cursor,
+                    style.cursor,
                 );
             }
 
@@ -255,7 +302,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for StripWidget<'_, Message
                         },
                         ..renderer::Quad::default()
                     },
-                    self.style.tone_color(marker.tone),
+                    style.tone_color(marker.tone),
                 );
                 stack_bottom = top - 1.0;
                 if stack_bottom <= bounds.y + 4.0 {
@@ -315,5 +362,9 @@ mod tests {
                 .chunks_exact(4)
                 .any(|px| px != [255, 255, 255, 255])
         );
+
+        let dark = surface.render(strip_themed(&model, |ev| ev), &iced::Theme::Dark);
+        assert_eq!(dark.width(), 480);
+        assert_ne!(dark.rgba(), capture.rgba());
     }
 }

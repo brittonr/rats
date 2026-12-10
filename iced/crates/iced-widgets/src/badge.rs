@@ -50,6 +50,60 @@ pub struct BadgePalette {
 }
 
 impl BadgePalette {
+    /// Derives a theme-adaptive [`BadgePalette`] from an Iced [`Theme`].
+    #[must_use]
+    pub fn from_theme(theme: &Theme) -> Self {
+        let ext = theme.extended_palette();
+        let bg_alpha = if ext.is_dark { 0.24 } else { 0.14 };
+        let fg_mix = |c: Color| {
+            if ext.is_dark {
+                Color::from_rgb(
+                    (c.r * 0.65 + 0.35).min(1.0),
+                    (c.g * 0.65 + 0.35).min(1.0),
+                    (c.b * 0.65 + 0.35).min(1.0),
+                )
+            } else {
+                Color::from_rgb(c.r * 0.68, c.g * 0.68, c.b * 0.68)
+            }
+        };
+        let accent = ext.primary.base.color;
+        let positive = ext.success.base.color;
+        let warning = ext.warning.base.color;
+        let danger = ext.danger.base.color;
+        let neutral_base = ext.background.strong.color;
+        Self {
+            neutral_bg: Color {
+                a: if ext.is_dark { 0.55 } else { 0.75 },
+                ..neutral_base
+            },
+            neutral_fg: ext.background.base.text,
+            accent_bg: Color {
+                a: bg_alpha,
+                ..accent
+            },
+            accent_fg: fg_mix(accent),
+            positive_bg: Color {
+                a: bg_alpha,
+                ..positive
+            },
+            positive_fg: fg_mix(positive),
+            warning_bg: Color {
+                a: bg_alpha,
+                ..warning
+            },
+            warning_fg: fg_mix(warning),
+            danger_bg: Color {
+                a: bg_alpha,
+                ..danger
+            },
+            danger_fg: fg_mix(danger),
+            border: Color {
+                a: if ext.is_dark { 0.22 } else { 0.14 },
+                ..ext.background.base.text
+            },
+        }
+    }
+
     /// Resolves `(background, foreground)` for `tone`.
     #[must_use]
     pub const fn colors(self, tone: BadgeTone) -> (Color, Color) {
@@ -63,7 +117,7 @@ impl BadgePalette {
     }
 }
 
-/// Renders one compact semantic badge pill.
+/// Renders one compact semantic badge pill using an explicit [`BadgePalette`].
 pub fn pill<'a, Message: 'a>(
     label: impl Into<String>,
     tone: BadgeTone,
@@ -88,6 +142,41 @@ pub fn pill<'a, Message: 'a>(
             ..container::Style::default()
         })
         .into()
+}
+
+/// Renders one compact semantic badge pill whose colors adapt automatically
+/// to the active Iced [`Theme`] (dark or light).
+pub fn pill_themed<'a, Message: 'a>(
+    label: impl Into<String>,
+    tone: BadgeTone,
+) -> Element<'a, Message> {
+    container(
+        text(label.into())
+            .size(11)
+            .style(move |theme: &Theme| text::Style {
+                color: Some(BadgePalette::from_theme(theme).colors(tone).1),
+            }),
+    )
+    .padding(Padding {
+        top: 2.0,
+        right: 7.0,
+        bottom: 2.0,
+        left: 7.0,
+    })
+    .style(move |theme: &Theme| {
+        let palette = BadgePalette::from_theme(theme);
+        let (bg, _) = palette.colors(tone);
+        container::Style {
+            background: Some(Background::Color(bg)),
+            border: Border {
+                color: palette.border,
+                width: 1.0,
+                radius: 999.0.into(),
+            },
+            ..container::Style::default()
+        }
+    })
+    .into()
 }
 
 #[cfg(test)]
