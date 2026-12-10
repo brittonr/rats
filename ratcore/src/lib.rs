@@ -61,6 +61,10 @@ pub mod focus {
 }
 /// Back-stack projection over the focus graph's modal frames.
 pub mod back_stack;
+/// Renderer-neutral navigable breadcrumb trail model.
+pub mod breadcrumb;
+/// Renderer-neutral anchored inspection popover state model.
+pub mod popover;
 /// Renderer-neutral fold and posture layout projection.
 pub mod posture_layout;
 /// Shared scrubber drag state and typed commit intents.
@@ -69,6 +73,8 @@ pub mod scrubber;
 mod search_core;
 /// Generation-guarded asynchronous task slots.
 pub mod task_slots;
+/// Renderer-neutral multi-series event timeline strip model.
+pub mod timeline_strip;
 /// Framework-neutral fuzzy scoring helpers.
 pub mod fuzzy {
     pub use crate::search_core::*;
