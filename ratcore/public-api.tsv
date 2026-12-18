@@ -1,7 +1,7 @@
 # schema: rats.ratcore-public-api.v1
 # crate: ratcore
 # version: 0.1.0
-# changelog: a8c81e273cc2ebf240906bc41fa51b3b04864f03bc85c7318c534370bb13bfb1
+# changelog: 5bb5deab168e208f9e446aa34d3d9fe9bd2a9a8ba8dbfa8f5e216aba952d393f
 action_registry	module
 action_registry::APPLICATION_DEFAULT_LAYER_ID	const
 action_registry::APPLICATION_DEFAULT_PRECEDENCE	const
@@ -1703,6 +1703,32 @@ back_stack::BackStackError::SurfaceIntentMismatch	variant
 back_stack::BackStackError::as_str	fn
 back_stack::committed	fn
 back_stack::next_back	fn
+breadcrumb	module
+breadcrumb::BreadcrumbItem	struct
+breadcrumb::BreadcrumbItem::badge	field
+breadcrumb::BreadcrumbItem::id	field
+breadcrumb::BreadcrumbItem::label	field
+breadcrumb::BreadcrumbItem::new	fn
+breadcrumb::BreadcrumbItem::with_badge	fn
+breadcrumb::BreadcrumbTrail	struct
+breadcrumb::BreadcrumbTrail::DEFAULT_MAX_ITEMS	const
+breadcrumb::BreadcrumbTrail::active_index	fn
+breadcrumb::BreadcrumbTrail::active_item	fn
+breadcrumb::BreadcrumbTrail::back	fn
+breadcrumb::BreadcrumbTrail::clear	fn
+breadcrumb::BreadcrumbTrail::forward	fn
+breadcrumb::BreadcrumbTrail::is_empty	fn
+breadcrumb::BreadcrumbTrail::items	fn
+breadcrumb::BreadcrumbTrail::len	fn
+breadcrumb::BreadcrumbTrail::new	fn
+breadcrumb::BreadcrumbTrail::push	fn
+breadcrumb::BreadcrumbTrail::select	fn
+breadcrumb::BreadcrumbTrail::window	fn
+breadcrumb::BreadcrumbTrail::with_capacity_limit	fn
+breadcrumb::BreadcrumbWindow	struct
+breadcrumb::BreadcrumbWindow::active	field
+breadcrumb::BreadcrumbWindow::hidden_prefix	field
+breadcrumb::BreadcrumbWindow::visible	field
 caldate	module
 caldate::CENTURY_DIVISOR	const
 caldate::CalDate	struct
@@ -4638,6 +4664,17 @@ pointer_input_routing::route_region	fn
 pointer_input_routing::terminal_button	fn
 pointer_input_routing::terminal_phase	fn
 pointer_input_routing::terminal_wheel_delta	fn
+popover	module
+popover::PopoverState	struct
+popover::PopoverState::close	fn
+popover::PopoverState::closed	fn
+popover::PopoverState::is_open	fn
+popover::PopoverState::open	fn
+popover::PopoverState::open_with	fn
+popover::PopoverState::shows_secondary	fn
+popover::PopoverState::subtitle	fn
+popover::PopoverState::title	fn
+popover::PopoverState::toggle_secondary	fn
 posture_layout	module
 posture_layout::DEFAULT_GUTTER	const
 posture_layout::DEFAULT_MAX_PANE	const
@@ -6350,6 +6387,36 @@ theme_tokens::validate_theme_artifact_freshness	fn
 theme_tokens::validate_theme_presets	fn
 theme_tokens::validate_theme_preview_matrix	fn
 theme_tokens::validate_typography	fn
+timeline_strip	module
+timeline_strip::MarkerTone	enum
+timeline_strip::MarkerTone::Accent	variant
+timeline_strip::MarkerTone::Danger	variant
+timeline_strip::MarkerTone::Neutral	variant
+timeline_strip::MarkerTone::Positive	variant
+timeline_strip::MarkerTone::Warning	variant
+timeline_strip::TimelineMarker	struct
+timeline_strip::TimelineMarker::count	field
+timeline_strip::TimelineMarker::new	fn
+timeline_strip::TimelineMarker::tone	field
+timeline_strip::TimelineSlot	struct
+timeline_strip::TimelineSlot::id	field
+timeline_strip::TimelineSlot::label	field
+timeline_strip::TimelineSlot::markers	field
+timeline_strip::TimelineSlot::new	fn
+timeline_strip::TimelineSlot::total_events	fn
+timeline_strip::TimelineStrip	struct
+timeline_strip::TimelineStrip::fraction_for	fn
+timeline_strip::TimelineStrip::index_for_fraction	fn
+timeline_strip::TimelineStrip::is_empty	fn
+timeline_strip::TimelineStrip::len	fn
+timeline_strip::TimelineStrip::max_slot_events	fn
+timeline_strip::TimelineStrip::new	fn
+timeline_strip::TimelineStrip::select	fn
+timeline_strip::TimelineStrip::selected_index	fn
+timeline_strip::TimelineStrip::selected_slot	fn
+timeline_strip::TimelineStrip::slots	fn
+timeline_strip::TimelineStrip::step_next	fn
+timeline_strip::TimelineStrip::step_prev	fn
 tree	module
 tree::NodeId	struct
 tree::NodeId::get	fn

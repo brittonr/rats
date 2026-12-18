@@ -21,7 +21,6 @@ rat-editor = { path = "../rat-editor" }
 rat-fuzzy = { path = "../rat-fuzzy" }
 rat-glyph = { path = "../rat-glyph" }
 rat-image = { path = "../rat-image" }
-rat-inline = { path = "../rat-inline" }
 rat-keymap = { path = "../rat-keymap" }
 rat-layers = { path = "../rat-layers" }
 rat-leaderkey = { path = "../rat-leaderkey" }
@@ -40,6 +39,9 @@ rat-tags = { path = "../rat-tags" }
 rat-tree = { path = "../rat-tree" }
 rat-typst = { path = "../rat-typst", optional = true }
 rat-widgets = { path = "../rat-widgets" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rat-inline = { path = "../rat-inline" }
 
 [features]
 default = []

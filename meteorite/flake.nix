@@ -178,6 +178,8 @@
             [
               cargo-nextest
               cargo-watch
+              jq
+              ripgrep
               rust-analyzer
               dioxusCli
               trunk

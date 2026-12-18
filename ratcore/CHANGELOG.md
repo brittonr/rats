@@ -16,6 +16,8 @@ All notable changes to Ratcore are recorded here. The public-API baseline in
   field/scenario helpers used by the Core 10 PTY receipts.
 - Add the closed Iced mounted-family receipt schema, validation, and canonical
   scenario helpers used by the Core 10 offscreen receipts.
+- Add the `timeline_strip::TimelineStrip` public API for bounded timeline strip
+  selection and navigation.
 
 ## [0.1.0] - 2026-12-07
 

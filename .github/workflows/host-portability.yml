@@ -132,6 +132,7 @@ jobs:
           set +e
           mkdir -p target/portability-receipts
           receipt=target/portability-receipts/wayland.tsv
+          status=0
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           chmod 700 "$XDG_RUNTIME_DIR"
           weston --backend=headless --socket=iced-smoke --idle-time=0 >target/weston.log 2>&1 &
@@ -162,6 +163,7 @@ jobs:
         shell: bash
         run: |
           set +e
+          export PATH="/c/Program Files/Git/usr/bin:/c/Program Files/Git/bin:$PATH"
           mkdir -p target/portability-receipts
           receipt=target/portability-receipts/windows.tsv
           status=0
@@ -184,7 +186,7 @@ jobs:
           path: target/portability-receipts/*.tsv
 
   native-macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

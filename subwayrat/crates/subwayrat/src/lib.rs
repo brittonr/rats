@@ -15,6 +15,7 @@ pub use rat_editor;
 pub use rat_fuzzy;
 pub use rat_glyph;
 pub use rat_image;
+#[cfg(not(target_arch = "wasm32"))]
 pub use rat_inline;
 pub use rat_keymap;
 pub use rat_layers;
