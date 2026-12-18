@@ -44,6 +44,7 @@ homepage = "https://github.com/brittonr/rats"
 
 [workspace.dependencies]
 blake3 = "1.8.6"
+png = "0.18"
 unicode-segmentation = "1.13"
 ratatui = { version = "0.30", default-features = false }
 ratzilla = "0.3.1"
@@ -51,3 +52,6 @@ tachyonfx = { version = "0.25.1", default-features = false, features = ["std"] }
 unicode-width = "0.2"
 base64 = "0.23"
 ratcore = { path = "../ratcore" }
+rats-verify = { path = "../crates/rats-verify" }
+rats-workbench = { path = "../crates/rats-workbench" }
+splat-core = { path = "../splat/crates/splat-core" }

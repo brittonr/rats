@@ -327,7 +327,7 @@ fn run_external(
         "matrix run: profile={} target={} grade={} runner={host}",
         profile.id, requirement.target, grade_arg
     );
-    let status = Command::new("bash")
+    let status = Command::new(bash_executable())
         .arg(&script)
         .args([
             profile.id.as_str(),
@@ -353,6 +353,20 @@ fn run_external(
             EX_DATAERR
         }
     }
+}
+
+fn bash_executable() -> &'static str {
+    if cfg!(windows) {
+        for candidate in [
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+        ] {
+            if Path::new(candidate).is_file() {
+                return candidate;
+            }
+        }
+    }
+    "bash"
 }
 
 fn publish_blocked(

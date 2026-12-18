@@ -46,7 +46,10 @@ if [[ "$TARGET" != "wasm32-unknown-unknown" && "$HOST_TARGET" != "$TARGET" ]]; t
   fi
 fi
 
-mapfile -t PACKAGES < <(
+PACKAGES=()
+while IFS= read -r pkg; do
+  [[ -n "$pkg" ]] && PACKAGES+=("$pkg")
+done < <(
   awk -F '\t' -v profile="$PROFILE" 'NR > 1 && $1 == profile {print $3}' "$PROFILES" | sort -u
 )
 [[ "${#PACKAGES[@]}" -gt 0 ]] || {
