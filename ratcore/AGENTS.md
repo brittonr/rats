@@ -9,4 +9,4 @@
 - Root `../dylint.toml` denies every Octet lint for the combined workspace. In the combined `../Cargo.toml` workspace, `[workspace.metadata.octet]` carries the canonical Octet settings while `[workspace.metadata.tigerstyle]` remains a legacy compatibility alias.
 
 ## Nix
-- `flake.nix` uses `crane`, `rust-overlay`, and the `git+ssh://git@github.com/OnixResearch/octet.git` input. New checks should be added under `checks.<system>` so `nix flake check` stays the one command that matters.
+- `flake.nix` uses `crane`, `rust-overlay`, and the `git+https://github.com/OnixResearch/octet.git` input. New checks should be added under `checks.<system>` so `nix flake check` stays the one command that matters.

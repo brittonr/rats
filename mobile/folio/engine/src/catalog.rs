@@ -113,12 +113,12 @@ mod tests {
     /// A real bookshelf root (`/opds`): its entries name their own feeds.
     const BOOKSHELF: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-<id>http://100.110.43.11:39300/opds</id>
+<id>http://100.64.0.10:39300/opds</id>
 <title>Bookshelf</title>
 <author><name>Bookshelf</name></author>
-<link rel="self" href="http://100.110.43.11:39300/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
-<entry><id>urn:bookshelf:books</id><title>All books</title><updated>2026-09-13T05:33:47.506Z</updated><link rel="subsection" href="http://100.110.43.11:39300/opds/books" type="application/atom+xml;profile=opds-catalog;kind=acquisition" thr:count="1"/></entry>
-<entry><id>urn:bookshelf:authors</id><title>By author</title><updated>2026-09-13T05:33:47.506Z</updated><link rel="subsection" href="http://100.110.43.11:39300/opds/authors" type="application/atom+xml;profile=opds-catalog;kind=navigation" thr:count="1"/></entry>
+<link rel="self" href="http://100.64.0.10:39300/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+<entry><id>urn:bookshelf:books</id><title>All books</title><updated>2026-09-13T05:33:47.506Z</updated><link rel="subsection" href="http://100.64.0.10:39300/opds/books" type="application/atom+xml;profile=opds-catalog;kind=acquisition" thr:count="1"/></entry>
+<entry><id>urn:bookshelf:authors</id><title>By author</title><updated>2026-09-13T05:33:47.506Z</updated><link rel="subsection" href="http://100.64.0.10:39300/opds/authors" type="application/atom+xml;profile=opds-catalog;kind=navigation" thr:count="1"/></entry>
 </feed>"#;
 
     /// A real calibre root (`/opds`), abridged: navigation only.
@@ -136,13 +136,13 @@ mod tests {
     fn a_catalog_server_is_read_from_its_root() {
         // The bookshelf names its acquisition feed, served from the address entered.
         assert_eq!(
-            detect(BOOKSHELF, "http://100.110.43.11:39300"),
-            Ok(Served::Bookshelf("http://100.110.43.11:39300/opds/books".into()))
+            detect(BOOKSHELF, "http://100.64.0.10:39300"),
+            Ok(Served::Bookshelf("http://100.64.0.10:39300/opds/books".into()))
         );
         // Calibre's whole library is its (empty) search feed.
         assert_eq!(
-            detect(CALIBRE, "http://100.110.43.11:6767"),
-            Ok(Served::Calibre("http://100.110.43.11:6767/opds/search/".into()))
+            detect(CALIBRE, "http://100.64.0.10:6767"),
+            Ok(Served::Calibre("http://100.64.0.10:6767/opds/search/".into()))
         );
         // Anything else, such as an HTML error page, is refused.
         assert!(detect("<html><body>Not a catalog</body></html>", "http://x").is_err());

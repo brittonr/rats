@@ -178,12 +178,12 @@
         "rev": "6ea8e9224b2466fd2f617bccddb08c02acfee174",
         "revCount": 341,
         "type": "git",
-        "url": "ssh://git@github.com/OnixResearch/octet.git"
+        "url": "https://github.com/OnixResearch/octet.git"
       },
       "original": {
         "ref": "main",
         "type": "git",
-        "url": "ssh://git@github.com/OnixResearch/octet.git"
+        "url": "https://github.com/OnixResearch/octet.git"
       }
     },
     "root": {

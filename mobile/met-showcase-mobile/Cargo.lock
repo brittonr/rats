@@ -906,7 +906,7 @@ dependencies = [
 [[package]]
 name = "dioxus-attributes"
 version = "0.1.0"
-source = "git+ssh://git@github.com/DioxusLabs/components.git?rev=ccdb07f69383de008a0afadda0e5ab7ec14c1a9c#ccdb07f69383de008a0afadda0e5ab7ec14c1a9c"
+source = "git+https://github.com/DioxusLabs/components.git?rev=ccdb07f69383de008a0afadda0e5ab7ec14c1a9c#ccdb07f69383de008a0afadda0e5ab7ec14c1a9c"
 dependencies = [
  "dioxus-rsx",
  "proc-macro2",
@@ -1185,7 +1185,7 @@ dependencies = [
 [[package]]
 name = "dioxus-primitives"
 version = "0.0.1"
-source = "git+ssh://git@github.com/DioxusLabs/components.git?rev=ccdb07f69383de008a0afadda0e5ab7ec14c1a9c#ccdb07f69383de008a0afadda0e5ab7ec14c1a9c"
+source = "git+https://github.com/DioxusLabs/components.git?rev=ccdb07f69383de008a0afadda0e5ab7ec14c1a9c#ccdb07f69383de008a0afadda0e5ab7ec14c1a9c"
 dependencies = [
  "dioxus",
  "dioxus-attributes",
@@ -2982,6 +2982,9 @@ dependencies = [
  "rat-ratzilla",
  "rat-selection",
  "ratcore",
+ "rats-sim",
+ "rats-verify",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -3020,6 +3023,7 @@ dependencies = [
  "dioxus",
  "dioxus-primitives",
  "met-core",
+ "met-layout",
  "ratcore",
  "wasm-bindgen",
  "web-sys",
@@ -4039,11 +4043,13 @@ dependencies = [
  "rat-fuzzy",
  "rat-outline",
  "rat-spinner",
+ "rat-splat",
  "rat-tags",
  "rat-widgets",
  "ratatui",
  "ratcore",
  "ratzilla",
+ "splat-core",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -4061,6 +4067,14 @@ dependencies = [
 [[package]]
 name = "rat-spinner"
 version = "0.1.0"
+
+[[package]]
+name = "rat-splat"
+version = "0.1.0"
+dependencies = [
+ "ratatui",
+ "splat-core",
+]
 
 [[package]]
 name = "rat-tags"
@@ -4137,6 +4151,23 @@ name = "ratcore"
 version = "0.1.0"
 dependencies = [
  "blake3",
+]
+
+[[package]]
+name = "rats-sim"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "ratcore",
+]
+
+[[package]]
+name = "rats-verify"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "ratcore",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -4756,6 +4787,14 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps",
+]
+
+[[package]]
+name = "splat-core"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -221,3 +221,7 @@ The `subwayrat-web` validation profile also runs headless Chromium render and in
 ## References
 
 - [ratatui/tachyonfx](https://github.com/ratatui/tachyonfx) — Ratatui terminal effects library considered for scoped Subwayrat animation polish and future cross-renderer animation parity planning.
+
+## License
+
+Licensed under the [MIT License](LICENSE), except where component-specific licenses apply (for example, `mobile/folio/engine` is licensed under Apache-2.0).

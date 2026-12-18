@@ -34,7 +34,7 @@ pub struct Address {
     pub label: String,
 }
 
-/// Reads an address typed by the user: `100.110.43.11:39300`, a full URL, or a
+/// Reads an address typed by the user: `100.64.0.10:39300`, a full URL, or a
 /// URL ending in `/opds`. Plain `http://` is accepted only for addresses that
 /// stay on the tailnet or the local network; anything else must use `https://`.
 pub fn address(input: &str) -> Result<Address, String> {
@@ -463,12 +463,12 @@ mod tests {
     fn addresses_stay_on_private_networks_unless_encrypted() {
         let ok = |input: &str| address(input).map(|address| (address.base, address.label));
         assert_eq!(
-            ok("100.110.43.11:39300"),
-            Ok(("http://100.110.43.11:39300".to_string(), "100.110.43.11:39300".to_string()))
+            ok("100.64.0.10:39300"),
+            Ok(("http://100.64.0.10:39300".to_string(), "100.64.0.10:39300".to_string()))
         );
         // Pasted catalog URLs and trailing slashes are fine.
-        assert_eq!(ok(" http://100.110.43.11:39300/opds/ ").map(|(base, _)| base), Ok("http://100.110.43.11:39300".into()));
-        assert_eq!(ok("HTTP://Britton-Desktop:39300").map(|(base, _)| base), Ok("http://britton-desktop:39300".into()));
+        assert_eq!(ok(" http://100.64.0.10:39300/opds/ ").map(|(base, _)| base), Ok("http://100.64.0.10:39300".into()));
+        assert_eq!(ok("HTTP://Bookshelf-Host:39300").map(|(base, _)| base), Ok("http://bookshelf-host:39300".into()));
         assert_eq!(ok("https://books.example.org/shelf").map(|(base, _)| base), Ok("https://books.example.org/shelf".into()));
         // IPv6 literals keep their brackets.
         assert_eq!(
@@ -481,7 +481,7 @@ mod tests {
             "http://192.168.1.20",
             "http://172.20.0.5:80",
             "http://127.0.0.1:3000",
-            "http://britton-desktop.bison-tailor.ts.net:39300",
+            "http://bookshelf.example-tailnet.ts.net:39300",
             "http://shelf.local",
             "http://[fd7a:115c:a1e0::1]:39300",
             "http://[::1]:3000",
@@ -494,10 +494,10 @@ mod tests {
             "http://8.8.8.8:39300",
             "http://100.128.0.1",
             "http://[2001:db8::1]:80",
-            "ftp://100.110.43.11",
-            "http://user@100.110.43.11:39300",
-            "http://100.110.43.11:0",
-            "http://100.110.43.11:99999",
+            "ftp://100.64.0.10",
+            "http://user@100.64.0.10:39300",
+            "http://100.64.0.10:0",
+            "http://100.64.0.10:99999",
             "http://:39300",
             "http://bad host",
             "http://fd7a:115c:a1e0::1",

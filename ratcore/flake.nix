@@ -10,7 +10,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     octet = {
-      url = "git+ssh://git@github.com/OnixResearch/octet.git?ref=main";
+      url = "git+https://github.com/OnixResearch/octet.git?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.crane.follows = "crane";
       inputs.flake-utils.follows = "flake-utils";

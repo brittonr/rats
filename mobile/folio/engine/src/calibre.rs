@@ -228,11 +228,11 @@ mod tests {
 
     #[test]
     fn calibre_books_take_their_names_from_title_and_authors() {
-        let books = parse_feed(FEED, "http://100.110.43.11:6767").expect("a catalog");
+        let books = parse_feed(FEED, "http://100.64.0.10:6767").expect("a catalog");
         assert_eq!(books.len(), 2, "the audio book has no EPUB");
         let first = &books[0];
         assert_eq!(first.id, "44");
-        assert_eq!(first.url, "http://100.110.43.11:6767/get/epub/44/Calibre_Library");
+        assert_eq!(first.url, "http://100.64.0.10:6767/get/epub/44/Calibre_Library");
         assert_eq!(first.reader, "");
         assert_eq!(first.size, 2_691_691);
         // Calibre's mtime, in Unix ms.
