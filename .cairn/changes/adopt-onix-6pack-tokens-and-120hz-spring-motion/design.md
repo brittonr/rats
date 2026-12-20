@@ -40,7 +40,7 @@
 
 ## Authority Boundaries
 
-- `themes/rats-theme-tokens.ncl` and `ratcore::theme_tokens` own the 6-pack catalog, contrast validation, typography scale, density metrics, and HiDPI snapping math.
+- `themes/rats-theme-tokens.ncl` and `ratcore::theme_tokens` own the 6-pack catalog, contrast validation, typography scale, density metrics, and HiDPI snapping math, keeping `ratcore` 100% pure, zero-IO, and free of Wayland, Iced, Tokio, Iroh, Molten, and Aspen runtime dependencies (downstream Aspen fabric projections in `add-onix-hud-and-continuity-primitives` bind strictly in thin shell/adapter layers).
 - `ratcore::motion_twos` owns both the 12 fps on-twos pose clock and the 120 Hz critically-damped spring math; callers own frame clocks and display vsync callbacks.
 - `ratcore::layer_shell` owns declarative layer-shell surface descriptors and validation; `iced-layer-shell` owns Wayland protocol binding, `zwlr_layer_shell_v1` configure/ack handling, and GPU presentation; `tile-wayland-smithay-adapter` owns compositor scheduling, output hotplug, and scanout.
 - `rats-iced` owns only public crate re-exports and defines zero types or functions.

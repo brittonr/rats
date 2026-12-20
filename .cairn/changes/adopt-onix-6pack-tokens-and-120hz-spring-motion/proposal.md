@@ -16,8 +16,8 @@ Motion and rendering precision have two parallel gaps. First, `ratcore::motion_t
 ## Out of Scope
 
 - Replacing or removing the existing 12 fps on-twos motion treatment in `ratcore::motion_twos`; the 120 Hz spring clock is an explicit sibling profile.
-- Adding Wayland, Smithay, DRM, or Iced dependencies to `ratcore`, `rats-sim`, Subwayrat, or Meteorite crates.
-- Implementing the five OS HUD/continuity UI primitives themselves (those belong to the downstream change `add-onix-hud-and-continuity-primitives`).
+- Adding Wayland, Smithay, DRM, Iced, Tokio, Iroh, Molten, or Aspen runtime dependencies to `ratcore`, `rats-sim`, Subwayrat, or Meteorite crates (`ratcore` remains 100% pure, zero-IO, and Aspen-crate-free).
+- Implementing the five Aspen-fabric-backed OS HUD/continuity UI primitives themselves (those belong to the downstream change `add-onix-hud-and-continuity-primitives`, where thin host/shell adapters bind Aspen Dataspace, Capability Authority, `molten/observe/1`, `molten-retention-core`, and World Commit receipts to pure `ratcore` models).
 - Claiming macOS ProMotion, Windows, or iOS native presentation without matching direct host runtime receipts.
 - Procedural 4K wallpaper shader rendering or daemon-owned runtime theme persistence (owned by `tile-daemon` in `OnixResearch/tile`).
 
