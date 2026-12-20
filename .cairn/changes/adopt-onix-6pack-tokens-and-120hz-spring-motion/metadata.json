@@ -1,0 +1,11 @@
+{
+  "depends_on": [
+    "build-rats-sim-deterministic-harness",
+    "complete-core-ten-headless-and-input-authority"
+  ],
+  "workflow_profile": {
+    "id": "spec-driven",
+    "source": "change_create",
+    "version": 1
+  }
+}
