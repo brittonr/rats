@@ -32,7 +32,7 @@ rats.host-portability-matrix.v1	pure-core	wasm32-unknown-unknown	supported	compi
 rats.host-portability-matrix.v1	pure-core	x86_64-pc-windows-msvc	failed	compile,native-host-test	native-host-test=failed
 rats.host-portability-matrix.v1	pure-core	x86_64-unknown-linux-gnu	supported	compile,native-host-test	all-required-grades-passed
 rats.host-portability-matrix.v1	ratzilla-web	aarch64-apple-darwin	irrelevant		irrelevant
-rats.host-portability-matrix.v1	ratzilla-web	wasm32-unknown-unknown	blocked	browser-runtime,compile	browser-runtime=blocked
+rats.host-portability-matrix.v1	ratzilla-web	wasm32-unknown-unknown	failed	browser-runtime,compile	browser-runtime=failed
 rats.host-portability-matrix.v1	ratzilla-web	x86_64-pc-windows-msvc	irrelevant		irrelevant
 rats.host-portability-matrix.v1	ratzilla-web	x86_64-unknown-linux-gnu	irrelevant		irrelevant
 rats.host-portability-matrix.v1	reusable-subwayrat	aarch64-apple-darwin	failed	compile,native-host-test	compile=missing,native-host-test=failed

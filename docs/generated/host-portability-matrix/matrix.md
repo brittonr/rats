@@ -39,7 +39,7 @@ Non-claims: `not-all-os;not-other-architectures;not-release;not-downstream;not-s
 | `pure-core` | `x86_64-pc-windows-msvc` | **failed** | compile, native-host-test | `native-host-test=failed` |
 | `pure-core` | `x86_64-unknown-linux-gnu` | **supported** | compile, native-host-test | `all-required-grades-passed` |
 | `ratzilla-web` | `aarch64-apple-darwin` | **irrelevant** |  | `irrelevant` |
-| `ratzilla-web` | `wasm32-unknown-unknown` | **blocked** | browser-runtime, compile | `browser-runtime=blocked` |
+| `ratzilla-web` | `wasm32-unknown-unknown` | **failed** | browser-runtime, compile | `browser-runtime=failed` |
 | `ratzilla-web` | `x86_64-pc-windows-msvc` | **irrelevant** |  | `irrelevant` |
 | `ratzilla-web` | `x86_64-unknown-linux-gnu` | **irrelevant** |  | `irrelevant` |
 | `reusable-subwayrat` | `aarch64-apple-darwin` | **failed** | compile, native-host-test | `compile=missing,native-host-test=failed` |
