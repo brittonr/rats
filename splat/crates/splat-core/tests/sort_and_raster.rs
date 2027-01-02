@@ -22,13 +22,13 @@ fn gaussian_sort_matches_naive_comparison_sort() {
     let scene = gaussian_scene();
     let camera = camera();
     let sorted = sort_scene(&scene, &camera).expect("sorts");
-    let PrimitiveSet::Gaussians(items) = &scene.sets()[0] else {
+    let PrimitiveSet::Gaussians(cloud) = &scene.sets()[0] else {
         panic!("expected Gaussians");
     };
-    let mut expected: Vec<u32> = (0..items.len() as u32).collect();
+    let mut expected: Vec<u32> = (0..cloud.len() as u32).collect();
     expected.sort_by_key(|&index| {
         let depth = camera
-            .view_depth(items[index as usize].position)
+            .view_depth(cloud.positions()[index as usize])
             .expect("valid camera");
         (quantize_depth(depth, camera.near, camera.far), index)
     });

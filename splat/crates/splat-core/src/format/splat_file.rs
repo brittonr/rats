@@ -10,7 +10,7 @@
 use super::LoadLimits;
 use crate::error::SplatError;
 use crate::math::normalize_quaternion;
-use crate::primitive::{Gaussian, PrimitiveSet, SplatScene};
+use crate::primitive::{Gaussian, GaussianCloud, PrimitiveSet, SplatScene};
 
 const FORMAT: &str = "splat";
 pub(crate) const RECORD_BYTES: usize = 32;
@@ -33,8 +33,12 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             limit: limits.max_primitives,
         });
     }
-    let mut gaussians = Vec::with_capacity(count);
+    let mut gaussians = GaussianCloud::with_capacity(count);
     for (index, record) in bytes.chunks_exact(RECORD_BYTES).enumerate() {
+        let index_u32 = u32::try_from(index).map_err(|_| SplatError::PrimitiveBudgetExceeded {
+            count: count as u64,
+            limit: u64::from(u32::MAX),
+        })?;
         let position = [
             read_f32(record, 0),
             read_f32(record, 4),
@@ -49,9 +53,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
         if !position.iter().all(|value| value.is_finite())
             || !scale.iter().all(|value| value.is_finite() && *value > 0.0)
         {
-            return Err(SplatError::NonFinite {
-                index: u32::try_from(index).unwrap_or(u32::MAX),
-            });
+            return Err(SplatError::NonFinite { index: index_u32 });
         }
         let color = [
             f32::from(record[24]) / 255.0,

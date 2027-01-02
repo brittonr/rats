@@ -413,7 +413,9 @@ mod tests {
         let first = scene.sets().first();
         assert!(matches!(first, Some(PrimitiveSet::Gaussians(_))));
         if let Some(PrimitiveSet::Gaussians(items)) = first {
-            let subset = SplatScene::new().with_set(PrimitiveSet::Gaussians(items[..4_096].to_vec()));
+            let subset = SplatScene::new().with_set(PrimitiveSet::Gaussians(
+                items.iter().take(4_096).collect(),
+            ));
             assert_eq!(projected_primitives(&subset).expect("1M fixture subset projects"), 4_096);
         }
     }

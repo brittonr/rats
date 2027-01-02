@@ -159,8 +159,8 @@ pub fn worker_positions(scene: &splat_core::SplatScene) -> Vec<f32> {
         return Vec::new();
     };
     let mut positions = Vec::with_capacity(items.len() * 3);
-    for gaussian in items {
-        positions.extend_from_slice(&gaussian.position);
+    for position in items.positions() {
+        positions.extend_from_slice(position);
     }
     positions
 }

@@ -239,8 +239,8 @@ fn terminal_target_culls_subpixel_splats() {
             higher_sh: None,
         });
     }
-    let scene = SplatScene::new().with_set(PrimitiveSet::Gaussians(items));
-    let only_big = SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![big]));
+    let scene = SplatScene::new().with_set(PrimitiveSet::Gaussians(items.into()));
+    let only_big = SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![big].into()));
     let orbit = OrbitCamera::default();
     let target = SplatFrame::render_orbit_for_target(&scene, &orbit, 9, 5, LodTarget::Terminal)
         .expect("target renders");

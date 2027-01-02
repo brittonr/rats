@@ -130,7 +130,7 @@ impl SplatBuffers {
 
 fn pack_gaussians(
     buffers: &mut SplatBuffers,
-    items: &[splat_core::Gaussian],
+    items: &splat_core::GaussianCloud,
     camera: &Camera,
     view: [f32; 3],
     width: u32,
@@ -191,13 +191,13 @@ fn pack_gaussians(
             // `ALPHA_BLENDING` (Porter-Duff SrcOver) composites back to front.
             for index in indices.iter().rev() {
                 if let Some(gaussian) = items.get(*index as usize) {
-                    visit(buffers, gaussian);
+                    visit(buffers, &gaussian);
                 }
             }
         }
         None => {
             for gaussian in items {
-                visit(buffers, gaussian);
+                visit(buffers, &gaussian);
             }
         }
     }
@@ -1188,9 +1188,10 @@ pub fn gaussian_sort_keys(scene: &SplatScene, camera: &Camera) -> Option<Vec<u16
     })?;
     Some(
         gaussians
+            .positions()
             .iter()
-            .map(|gaussian| {
-                let depth = camera.view_depth(gaussian.position).unwrap_or(f32::NAN);
+            .map(|&position| {
+                let depth = camera.view_depth(position).unwrap_or(f32::NAN);
                 splat_core::quantize_depth(depth, camera.near, camera.far)
             })
             .collect(),
@@ -1588,8 +1589,9 @@ mod tests {
             color: [0.0, 0.0, 1.0],
             higher_sh: None,
         };
-        let g_scene =
-            SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![near_gaussian, far_gaussian]));
+        let g_scene = SplatScene::new().with_set(PrimitiveSet::Gaussians(
+            vec![near_gaussian, far_gaussian].into(),
+        ));
         let g_sorted = splat_core::sort_scene(&g_scene, &camera).expect("sorts");
         let g_buffers =
             SplatBuffers::build(&g_scene, &camera, 64, 64, Some(g_sorted.orders())).expect("packs");

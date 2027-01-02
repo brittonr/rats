@@ -254,12 +254,10 @@ fn non_finite_blended_attributes_are_skipped() {
     invalid.opacity = f32::NAN;
     let mut invalid_colour = valid;
     invalid_colour.color = [f32::NAN, 0.2, 0.2];
-    let scene = SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![
-        invalid,
-        invalid_colour,
-        valid,
-    ]));
-    let reference = SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![valid]));
+    let scene = SplatScene::new().with_set(PrimitiveSet::Gaussians(
+        vec![invalid, invalid_colour, valid].into(),
+    ));
+    let reference = SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![valid].into()));
     assert_eq!(
         render(&scene, &camera(), 32, 32).as_raw(),
         render(&reference, &camera(), 32, 32).as_raw()

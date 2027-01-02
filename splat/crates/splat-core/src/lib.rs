@@ -34,9 +34,9 @@ pub use format::{LoadLimits, SplatFormat, detect_format, load_scene};
 pub use lod::{LodOptions, LodSelection, LodStats, LodTarget, select_lod, select_lod_with_chunks};
 pub use orbit::{OrbitCamera, SplatCameraInput};
 pub use primitive::{
-    Gaussian, GaussianCloud, MeshVertex, PrimitiveKind, PrimitiveSet, SH_MAX_DEGREE,
-    SH_REST_COEFFICIENTS, SceneCapabilities, ShCoefficients, SoftTriangle, SplatScene,
-    TriangleMesh, basis_count,
+    Gaussian, GaussianCloud, GaussianCloudIter, MeshVertex, PrimitiveKind, PrimitiveSet,
+    SH_MAX_DEGREE, SH_REST_COEFFICIENTS, SceneCapabilities, ShCoefficients, SoftTriangle,
+    SplatScene, TriangleMesh, basis_count,
 };
 pub use raster::{
     RenderOptions, RgbaImage, SoftTriangleWindow, Viewport, render_scene, render_scene_with_chunks,

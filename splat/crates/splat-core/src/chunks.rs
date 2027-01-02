@@ -175,11 +175,13 @@ impl ChunkSelectionStats {
 }
 
 fn build_gaussians(
-    items: &[crate::primitive::Gaussian],
+    cloud: &crate::primitive::GaussianCloud,
     chunk_size: f32,
 ) -> Result<SetChunks, SplatError> {
-    build_set(items.len(), chunk_size, |index| {
-        gaussian_bounds(&items[index])
+    let positions = cloud.positions();
+    let scales = cloud.scales();
+    build_set(cloud.len(), chunk_size, |index| {
+        gaussian_bounds(positions[index], scales[index])
     })
 }
 
@@ -192,28 +194,24 @@ fn build_triangles(
     })
 }
 
-fn gaussian_bounds(gaussian: &crate::primitive::Gaussian) -> Option<(Vec3, Vec3)> {
-    if !math::is_finite3(gaussian.position) || !math::is_finite3(gaussian.scale) {
+fn gaussian_bounds(position: Vec3, scale: Vec3) -> Option<(Vec3, Vec3)> {
+    if !math::is_finite3(position) || !math::is_finite3(scale) {
         return None;
     }
-    let radius = 3.0
-        * gaussian.scale[0]
-            .abs()
-            .max(gaussian.scale[1].abs())
-            .max(gaussian.scale[2].abs());
+    let radius = 3.0 * scale[0].abs().max(scale[1].abs()).max(scale[2].abs());
     if !radius.is_finite() {
         return None;
     }
     debug_assert!(radius >= 0.0);
     let min = [
-        gaussian.position[0] - radius,
-        gaussian.position[1] - radius,
-        gaussian.position[2] - radius,
+        position[0] - radius,
+        position[1] - radius,
+        position[2] - radius,
     ];
     let max = [
-        gaussian.position[0] + radius,
-        gaussian.position[1] + radius,
-        gaussian.position[2] + radius,
+        position[0] + radius,
+        position[1] + radius,
+        position[2] + radius,
     ];
     debug_assert!(min[0] <= max[0]);
     Some((min, max))

@@ -10,9 +10,7 @@ use crate::format::SplatFormat;
 use crate::format::splat_file::encode_byte;
 use crate::format::spz;
 use crate::math::{SH_C0, logit};
-use crate::primitive::{
-    Gaussian, PrimitiveSet, ShCoefficients, SplatScene, TriangleMesh, basis_count,
-};
+use crate::primitive::{GaussianCloud, PrimitiveSet, SplatScene, TriangleMesh, basis_count};
 
 /// Exports `scene` in `format`.
 pub fn export(scene: &SplatScene, format: SplatFormat) -> Result<Vec<u8>, SplatError> {
@@ -49,12 +47,8 @@ pub fn export_ply(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
     }
 }
 
-fn gaussian_ply(gaussians: &[Gaussian]) -> Vec<u8> {
-    let degree = gaussians
-        .iter()
-        .filter_map(|gaussian| gaussian.higher_sh.map(ShCoefficients::degree))
-        .max()
-        .unwrap_or(0);
+fn gaussian_ply(gaussians: &GaussianCloud) -> Vec<u8> {
+    let degree = gaussians.max_sh_degree();
     let per_channel = basis_count(degree);
     let rest_count = per_channel.saturating_mul(3);
     debug_assert!(degree <= crate::primitive::SH_MAX_DEGREE);
@@ -236,11 +230,8 @@ pub fn export_spz(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
     spz::compress(&raw)
 }
 
-fn reject_higher_sh(gaussians: &[Gaussian], format: &'static str) -> Result<(), SplatError> {
-    if gaussians
-        .iter()
-        .any(|gaussian| gaussian.higher_sh.is_some())
-    {
+fn reject_higher_sh(gaussians: &GaussianCloud, format: &'static str) -> Result<(), SplatError> {
+    if gaussians.has_higher_sh() {
         return Err(SplatError::Unsupported {
             format,
             detail: "higher-order spherical harmonics".to_string(),

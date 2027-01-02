@@ -574,7 +574,7 @@ fn build_zip(entries: &[(String, Vec<u8>)], method: Method) -> Vec<u8> {
 
 fn gaussians_of(scene: &SplatScene) -> Vec<Gaussian> {
     match scene.sets() {
-        [PrimitiveSet::Gaussians(items)] => items.clone(),
+        [PrimitiveSet::Gaussians(cloud)] => cloud.to_vec(),
         other => panic!("expected one Gaussian set, found {} sets", other.len()),
     }
 }

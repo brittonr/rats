@@ -3,21 +3,26 @@
 
 use splat_core::orbit::OrbitCamera;
 use splat_core::{
-    Camera, Gaussian, GaussianCloud, LodOptions, LodTarget, PrimitiveSet, RenderOptions, Viewport,
-    fixture, radix_sort, render_scene, select_lod, sort_scene,
+    Camera, Gaussian, GaussianCloud, LodOptions, LodTarget, PrimitiveSet, RenderOptions,
+    SplatScene, Viewport, fixture, radix_sort, render_scene, select_lod, sort_scene,
 };
 
 #[test]
 fn gaussian_cloud_soa_round_trips_and_reduces_memory_over_4x() {
     let degree0 = fixture::gaussian_cloud(7, 4_096);
-    let PrimitiveSet::Gaussians(items) = &degree0.sets()[0] else {
+    let PrimitiveSet::Gaussians(cloud) = &degree0.sets()[0] else {
         panic!("expected gaussian set");
     };
-    let cloud = GaussianCloud::from_gaussians(items);
-    assert_eq!(cloud.len(), items.len());
+    assert_eq!(cloud.len(), 4_096);
+    assert!(!cloud.is_empty());
     assert!(!cloud.has_higher_sh());
-    assert_eq!(cloud.to_gaussians(), *items);
-    let aos_bytes = items.len() * std::mem::size_of::<Gaussian>();
+    let round_tripped_vec = cloud.to_vec();
+    assert_eq!(GaussianCloud::from_vec(round_tripped_vec.clone()), *cloud);
+    assert_eq!(cloud.iter().collect::<GaussianCloud>(), *cloud);
+    assert_eq!(cloud.get(0), Some(round_tripped_vec[0]));
+    assert_eq!(cloud.get(4_096), None);
+
+    let aos_bytes = cloud.len() * std::mem::size_of::<Gaussian>();
     let soa_bytes = cloud.memory_bytes();
     assert!(
         aos_bytes >= soa_bytes * 4,
@@ -26,31 +31,67 @@ fn gaussian_cloud_soa_round_trips_and_reduces_memory_over_4x() {
 
     // Sparse higher-order SH round-trip preserves exact coefficients.
     let shaded = fixture::shaded_gaussians();
-    let PrimitiveSet::Gaussians(shaded_items) = &shaded.sets()[0] else {
+    let PrimitiveSet::Gaussians(shaded_cloud) = &shaded.sets()[0] else {
         panic!("expected shaded gaussian set");
     };
-    let shaded_cloud = GaussianCloud::from_gaussians(shaded_items);
     assert!(shaded_cloud.has_higher_sh());
-    assert_eq!(shaded_cloud.to_gaussians(), *shaded_items);
-    for (index, item) in shaded_items.iter().enumerate() {
+    let shaded_vec = shaded_cloud.to_vec();
+    assert_eq!(GaussianCloud::from(shaded_vec.clone()), *shaded_cloud);
+    for (index, item) in shaded_vec.iter().enumerate() {
+        assert_eq!(shaded_cloud.higher_sh(index).copied(), item.higher_sh);
         assert_eq!(
             shaded_cloud.higher_sh_for(index as u32).copied(),
             item.higher_sh
         );
+        assert_eq!(shaded_cloud.get(index), Some(*item));
     }
 }
 
 #[test]
-fn splat_scene_soa_cache_invalidates_on_mutation() {
+fn splat_scene_stores_soa_directly_without_duplicate_aos_or_cache() {
+    // Hot SoA footprint must be <= 64 B/Gaussian (56 B exact) vs 244 B AoS.
+    let hot_bytes = GaussianCloud::HOT_BYTES_PER_GAUSSIAN;
+    let aos_bytes = std::mem::size_of::<Gaussian>();
+    assert_eq!(hot_bytes, 56, "expected exact 56 B hot SoA footprint");
+    assert!(
+        hot_bytes <= 64,
+        "hot SoA footprint {hot_bytes} B exceeds 64 B budget"
+    );
+    assert!(
+        aos_bytes >= 244,
+        "unexpected AoS Gaussian size {aos_bytes} B"
+    );
+
+    // SplatScene holds only `Vec<PrimitiveSet>` — zero OnceLock / duplicate AoS cache.
+    assert_eq!(
+        std::mem::size_of::<SplatScene>(),
+        std::mem::size_of::<Vec<PrimitiveSet>>(),
+        "SplatScene must not carry duplicate OnceLock/AoS storage"
+    );
+
+    let scene = fixture::gaussian_cloud(7, 1_024);
+    let PrimitiveSet::Gaussians(direct_cloud) = &scene.sets()[0] else {
+        panic!("expected GaussianCloud set");
+    };
+    let accessor_cloud = scene.gaussian_cloud(0).expect("direct SoA cloud");
+    assert!(
+        std::ptr::eq(direct_cloud, accessor_cloud),
+        "gaussian_cloud(0) must borrow the stored GaussianCloud directly with zero copy"
+    );
+    assert_eq!(direct_cloud.memory_bytes(), 1_024 * hot_bytes);
+}
+
+#[test]
+fn splat_scene_direct_soa_mutation_reflects_immediately() {
     let mut scene = fixture::tiny_gaussians();
-    assert_eq!(scene.gaussian_cloud(0).expect("cached cloud").len(), 4);
-    if let Some(PrimitiveSet::Gaussians(items)) = scene.sets_mut().first_mut() {
-        items.truncate(2);
+    assert_eq!(scene.gaussian_cloud(0).expect("direct cloud").len(), 4);
+    if let Some(PrimitiveSet::Gaussians(cloud)) = scene.sets_mut().first_mut() {
+        cloud.truncate(2);
     }
     assert_eq!(
-        scene.gaussian_cloud(0).expect("rebuilt cloud").len(),
+        scene.gaussian_cloud(0).expect("mutated cloud").len(),
         2,
-        "mutating sets_mut must invalidate cached SoA cloud"
+        "mutating sets_mut must reflect immediately in gaussian_cloud"
     );
 }
 

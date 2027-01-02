@@ -68,9 +68,11 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             parse_float(tokens.get(2).copied(), "vertex z")?,
         ];
         if !position.iter().all(|value| value.is_finite()) {
-            return Err(SplatError::NonFinite {
-                index: u32::try_from(index).unwrap_or(u32::MAX),
-            });
+            let index_u32 = u32::try_from(index).map_err(|_| SplatError::Malformed {
+                format: FORMAT,
+                detail: "vertex index exceeds u32".to_string(),
+            })?;
+            return Err(SplatError::NonFinite { index: index_u32 });
         }
         let color = match tokens.len() {
             3 => [1.0, 1.0, 1.0, 1.0],

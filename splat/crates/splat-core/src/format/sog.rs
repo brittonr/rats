@@ -93,7 +93,8 @@ use super::LoadLimits;
 use crate::error::SplatError;
 use crate::math::{SH_C0, normalize_quaternion};
 use crate::primitive::{
-    Gaussian, PrimitiveSet, SH_REST_COEFFICIENTS, ShCoefficients, SplatScene, basis_count,
+    Gaussian, GaussianCloud, PrimitiveSet, SH_REST_COEFFICIENTS, ShCoefficients, SplatScene,
+    basis_count,
 };
 
 /// Revision of the SOG specification this loader was written against.
@@ -140,22 +141,24 @@ const FRAC_PI_2: f32 = std::f32::consts::FRAC_PI_2;
 /// count over [`LoadLimits::max_primitives`]. Never panics on malformed bytes.
 pub fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, SplatError> {
     limits.check_input_len(bytes.len())?;
+    debug_assert!(bytes.len() as u64 <= limits.max_input_bytes);
     let archive = Zip::parse(bytes, limits)?;
     let meta_entry = archive.entry(META_NAME)?;
-    if bytes_u64(meta_entry.uncompressed_size) > limits.max_header_bytes {
+    if bytes_u64(meta_entry.uncompressed_size)? > limits.max_header_bytes {
         return Err(SplatError::HeaderTooLarge {
             limit: limits.max_header_bytes,
         });
     }
     let meta_bytes = read_entry(meta_entry)?;
     let meta = Meta::parse(&meta_bytes)?;
-    let count = bytes_u64(meta.count);
+    let count = bytes_u64(meta.count)?;
     if count > limits.max_primitives {
         return Err(SplatError::PrimitiveBudgetExceeded {
             count,
             limit: limits.max_primitives,
         });
     }
+    debug_assert!(count <= limits.max_primitives);
     decode_scene(&meta, &archive, limits)
 }
 
@@ -181,13 +184,14 @@ fn decompression(detail: String) -> SplatError {
     SplatError::Decompression { detail }
 }
 
-fn bytes_u64(value: usize) -> u64 {
-    u64::try_from(value).unwrap_or(u64::MAX)
+fn bytes_u64(value: usize) -> Result<u64, SplatError> {
+    u64::try_from(value).map_err(|_| malformed("byte length exceeds u64"))
 }
 
 fn non_finite(index: usize) -> SplatError {
-    SplatError::NonFinite {
-        index: u32::try_from(index).unwrap_or(u32::MAX),
+    match u32::try_from(index) {
+        Ok(index) => SplatError::NonFinite { index },
+        Err(_) => malformed("non-finite Gaussian index exceeds u32"),
     }
 }
 
@@ -234,12 +238,13 @@ impl<'a> Zip<'a> {
     /// the supported ZIP subset before any member is inflated.
     fn parse(bytes: &'a [u8], limits: &LoadLimits) -> Result<Self, SplatError> {
         let end_record = find_end_record(bytes)?;
-        let disk = zip_u16(bytes, end_record + 4)?;
-        let directory_disk = zip_u16(bytes, end_record + 6)?;
-        let disk_entries = zip_u16(bytes, end_record + 8)?;
-        let total_entries = zip_u16(bytes, end_record + 10)?;
-        let directory_size = zip_u32(bytes, end_record + 12)?;
-        let directory_offset = zip_u32(bytes, end_record + 16)?;
+        debug_assert!(end_record < bytes.len());
+        let disk = zip_u16(bytes, end_record.saturating_add(4))?;
+        let directory_disk = zip_u16(bytes, end_record.saturating_add(6))?;
+        let disk_entries = zip_u16(bytes, end_record.saturating_add(8))?;
+        let total_entries = zip_u16(bytes, end_record.saturating_add(10))?;
+        let directory_size = zip_u32(bytes, end_record.saturating_add(12))?;
+        let directory_offset = zip_u32(bytes, end_record.saturating_add(16))?;
         if disk != 0 || directory_disk != 0 {
             return Err(unsupported("multi-disk ZIP archives"));
         }
@@ -257,7 +262,7 @@ impl<'a> Zip<'a> {
         if entry_count == 0 {
             return Err(malformed("ZIP archive has no entries"));
         }
-        if u64::try_from(entry_count).unwrap_or(u64::MAX) > MAX_ARCHIVE_ENTRIES {
+        if u64::from(total_entries) > MAX_ARCHIVE_ENTRIES {
             return Err(malformed(format!(
                 "archive has {entry_count} entries, over the {MAX_ARCHIVE_ENTRIES}-entry bound"
             )));
@@ -278,15 +283,15 @@ impl<'a> Zip<'a> {
             if zip_u32(bytes, header)? != ZIP_CENTRAL_HEADER {
                 return Err(malformed("bad central directory signature"));
             }
-            let flags = zip_u16(bytes, header + 8)?;
-            let method = zip_u16(bytes, header + 10)?;
-            let crc32 = zip_u32(bytes, header + 16)?;
-            let compressed_size = zip_usize(zip_u32(bytes, header + 20)?)?;
-            let uncompressed_size = zip_usize(zip_u32(bytes, header + 24)?)?;
-            let name_length = usize::from(zip_u16(bytes, header + 28)?);
-            let extra_length = usize::from(zip_u16(bytes, header + 30)?);
-            let comment_length = usize::from(zip_u16(bytes, header + 32)?);
-            let local_offset = zip_usize(zip_u32(bytes, header + 42)?)?;
+            let flags = zip_u16(bytes, header.saturating_add(8))?;
+            let method = zip_u16(bytes, header.saturating_add(10))?;
+            let crc32 = zip_u32(bytes, header.saturating_add(16))?;
+            let compressed_size = zip_usize(zip_u32(bytes, header.saturating_add(20))?)?;
+            let uncompressed_size = zip_usize(zip_u32(bytes, header.saturating_add(24))?)?;
+            let name_length = usize::from(zip_u16(bytes, header.saturating_add(28))?);
+            let extra_length = usize::from(zip_u16(bytes, header.saturating_add(30))?);
+            let comment_length = usize::from(zip_u16(bytes, header.saturating_add(32))?);
+            let local_offset = zip_usize(zip_u32(bytes, header.saturating_add(42))?)?;
             if name_length == 0 || name_length > MAX_NAME_BYTES {
                 return Err(malformed(
                     "ZIP entry name length falls outside 1..=255 bytes",
@@ -341,7 +346,7 @@ impl<'a> Zip<'a> {
                 )));
             }
             declared_total = declared_total
-                .checked_add(bytes_u64(uncompressed_size))
+                .checked_add(bytes_u64(uncompressed_size)?)
                 .ok_or_else(|| malformed("declared uncompressed size overflow"))?;
             if declared_total > limits.max_decompressed_bytes {
                 return Err(SplatError::InputTooLarge {
@@ -362,6 +367,7 @@ impl<'a> Zip<'a> {
                 "central directory size does not match its records",
             ));
         }
+        debug_assert_eq!(entries.len(), entry_count);
         Ok(Self { entries })
     }
 
@@ -381,18 +387,20 @@ fn find_end_record(bytes: &[u8]) -> Result<usize, SplatError> {
             "not a ZIP archive: shorter than the 22-byte end record",
         ));
     }
-    let last = bytes.len() - ZIP_END_BYTES;
+    let last = bytes.len().saturating_sub(ZIP_END_BYTES);
     let first = last.saturating_sub(ZIP_MAX_COMMENT_BYTES);
+    debug_assert!(first <= last);
     for position in (first..=last).rev() {
         if zip_u32(bytes, position)? != ZIP_END_OF_DIRECTORY {
             continue;
         }
-        let comment_length = usize::from(zip_u16(bytes, position + 20)?);
+        let comment_length = usize::from(zip_u16(bytes, position.saturating_add(20))?);
         if position
             .checked_add(ZIP_END_BYTES)
             .and_then(|value| value.checked_add(comment_length))
             == Some(bytes.len())
         {
+            debug_assert!(position.saturating_add(ZIP_END_BYTES) <= bytes.len());
             return Ok(position);
         }
     }
@@ -412,6 +420,7 @@ fn local_payload<'a>(
     method: u16,
     compressed_size: usize,
 ) -> Result<&'a [u8], SplatError> {
+    debug_assert!(directory_offset <= bytes.len());
     let local_end = local_offset
         .checked_add(ZIP_LOCAL_HEADER_BYTES)
         .ok_or_else(|| malformed("local header offset overflow"))?;
@@ -425,10 +434,10 @@ fn local_payload<'a>(
             "bad local header signature for `{name}`"
         )));
     }
-    let local_flags = zip_u16(bytes, local_offset + 6)?;
-    let local_method = zip_u16(bytes, local_offset + 8)?;
-    let local_name_length = usize::from(zip_u16(bytes, local_offset + 26)?);
-    let local_extra_length = usize::from(zip_u16(bytes, local_offset + 28)?);
+    let local_flags = zip_u16(bytes, local_offset.saturating_add(6))?;
+    let local_method = zip_u16(bytes, local_offset.saturating_add(8))?;
+    let local_name_length = usize::from(zip_u16(bytes, local_offset.saturating_add(26))?);
+    let local_extra_length = usize::from(zip_u16(bytes, local_offset.saturating_add(28))?);
     if local_flags & ZIP_ENCRYPTED != 0 {
         return Err(unsupported(format!("encrypted ZIP entry `{name}`")));
     }
@@ -448,7 +457,7 @@ fn local_payload<'a>(
     if local_name_end > directory_offset {
         return Err(malformed(format!("truncated local header for `{name}`")));
     }
-    if bytes[local_offset + ZIP_LOCAL_HEADER_BYTES..local_name_end] != *name.as_bytes() {
+    if bytes[local_end..local_name_end] != *name.as_bytes() {
         return Err(malformed(format!(
             "entry `{name}` disagrees between local and central names"
         )));
@@ -464,6 +473,7 @@ fn local_payload<'a>(
             "entry `{name}` payload runs into the central directory"
         )));
     }
+    debug_assert_eq!(data_end.saturating_sub(data_start), compressed_size);
     Ok(&bytes[data_start..data_end])
 }
 
@@ -491,11 +501,12 @@ fn validate_entry_name(name: &str) -> Result<(), SplatError> {
 /// declared and verifying the CRC-32.
 fn read_entry(entry: &ZipEntry<'_>) -> Result<Vec<u8>, SplatError> {
     let declared = entry.uncompressed_size;
+    debug_assert!(!entry.name.is_empty());
     let mut output = Vec::new();
     if entry.method == ZIP_METHOD_STORED {
         output.extend_from_slice(entry.data);
     } else {
-        let limit = bytes_u64(declared)
+        let limit = bytes_u64(declared)?
             .checked_add(1)
             .ok_or_else(|| malformed("entry size overflow"))?;
         DeflateDecoder::new(entry.data)
@@ -518,6 +529,7 @@ fn read_entry(entry: &ZipEntry<'_>) -> Result<Vec<u8>, SplatError> {
             entry.name
         )));
     }
+    debug_assert_eq!(output.len(), declared);
     Ok(output)
 }
 
@@ -545,7 +557,7 @@ impl Plane {
     }
 
     fn pixels(&self) -> usize {
-        self.width * self.height
+        self.width.saturating_mul(self.height)
     }
 }
 
@@ -583,6 +595,7 @@ fn decode_plane(
     budget: &mut Budget,
 ) -> Result<Plane, SplatError> {
     let name = entry.name;
+    debug_assert!(!name.is_empty());
     // The WebP file itself is a ZIP member, so inflate it first; its declared
     // size was already charged against `max_decompressed_bytes` while parsing.
     let plane_file = read_entry(entry)?;
@@ -651,6 +664,7 @@ fn decode_plane(
             pixel[3] = 255;
         }
     }
+    debug_assert_eq!(rgba.len(), width.saturating_mul(height).saturating_mul(4));
     Ok(Plane {
         width,
         height,
@@ -700,6 +714,7 @@ impl Meta {
     fn parse(bytes: &[u8]) -> Result<Self, SplatError> {
         let value: Value = serde_json::from_slice(bytes)
             .map_err(|error| malformed(format!("meta.json is not valid JSON: {error}")))?;
+        debug_assert!(!bytes.is_empty());
         let meta = expect_object(&value, META_NAME, META_FIELDS)?;
         let version = u32::try_from(integer(required(meta, "version", META_NAME)?, "version")?)
             .map_err(|_| malformed("version is out of range"))?;
@@ -785,6 +800,7 @@ impl Meta {
                 string(item, "comments entry")?;
             }
         }
+        debug_assert!(version == 2 || version == 3);
         Ok(Self {
             version,
             count,
@@ -802,6 +818,7 @@ impl Meta {
 }
 
 fn parse_sh_n(value: &Value, version: u32) -> Result<ShN, SplatError> {
+    debug_assert!(version == 2 || version == 3);
     let sh_n = expect_object(value, "shN", &["count", "bands", "codebook", "files"])?;
     let count = usize::try_from(integer(required(sh_n, "count", "shN")?, "shN.count")?)
         .map_err(|_| malformed("shN.count is out of range for this platform"))?;
@@ -826,6 +843,7 @@ fn parse_sh_n(value: &Value, version: u32) -> Result<ShN, SplatError> {
     }
     let codebook = codebook(required(sh_n, "codebook", "shN")?, "shN.codebook")?;
     let files = files::<2>(required(sh_n, "files", "shN")?, "shN.files")?;
+    debug_assert!((1..=3).contains(&bands));
     Ok(ShN {
         count,
         bands,
@@ -957,6 +975,7 @@ struct ShPalette<'a> {
 
 impl ShPalette<'_> {
     fn coefficients(&self, index: usize) -> Result<ShCoefficients, SplatError> {
+        debug_assert!(self.coefficients <= SH_REST_COEFFICIENTS);
         let label = plane_pixel(&self.labels, index, "shN labels")?;
         let mut packed = u32::from(label[0]) | (u32::from(label[1]) << 8);
         if self.version == 3 {
@@ -970,6 +989,7 @@ impl ShPalette<'_> {
                 self.sh_n.count
             )));
         }
+        debug_assert!(label < self.sh_n.count);
         let row = label / PALETTE_ROW_ENTRIES;
         let column_start = (label % PALETTE_ROW_ENTRIES)
             .checked_mul(self.coefficients)
@@ -1042,13 +1062,17 @@ fn decode_scene(
         quats,
         sh0,
     };
-    let mut gaussians = Vec::new();
+    debug_assert!(meta.count <= planes.means_l.pixels());
+    let mut gaussians = GaussianCloud::new();
     gaussians
         .try_reserve_exact(meta.count)
         .map_err(|_| decompression("cannot allocate the Gaussian buffer".to_string()))?;
     for index in 0..meta.count {
-        gaussians.push(decode_gaussian(index, meta, &planes, palette.as_ref())?);
+        if gaussians.len() < meta.count {
+            gaussians.push(decode_gaussian(index, meta, &planes, palette.as_ref())?);
+        }
     }
+    debug_assert_eq!(gaussians.len(), meta.count);
     Ok(SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians)))
 }
 
@@ -1060,8 +1084,9 @@ fn decode_palette<'a>(
     budget: &mut Budget,
 ) -> Result<ShPalette<'a>, SplatError> {
     let coefficients = basis_count(sh_n.bands);
+    debug_assert!(coefficients <= SH_REST_COEFFICIENTS);
     let centroids = decode_plane(archive.entry(&sh_n.files[0])?, limits, budget)?;
-    if centroids.width != PALETTE_ROW_ENTRIES * coefficients {
+    if centroids.width != PALETTE_ROW_ENTRIES.saturating_mul(coefficients) {
         return Err(malformed(format!(
             "shN centroids width {} does not match the {} x {coefficients} palette",
             centroids.width, PALETTE_ROW_ENTRIES
@@ -1086,6 +1111,7 @@ fn decode_palette<'a>(
             meta.count
         )));
     }
+    debug_assert!(labels.pixels() >= meta.count);
     Ok(ShPalette {
         version: meta.version,
         sh_n,
@@ -1101,6 +1127,7 @@ fn decode_gaussian(
     planes: &Planes,
     palette: Option<&ShPalette<'_>>,
 ) -> Result<Gaussian, SplatError> {
+    debug_assert!(index < meta.count);
     let low = plane_pixel(&planes.means_l, index, "means_l")?;
     let high = plane_pixel(&planes.means_u, index, "means_u")?;
     let mut position = [0.0_f32; 3];
@@ -1147,6 +1174,7 @@ fn decode_gaussian(
         None => None,
         Some(palette) => Some(palette.coefficients(index)?),
     };
+    debug_assert!((0.0..=1.0).contains(&opacity));
     Ok(Gaussian {
         position,
         scale,
@@ -1175,7 +1203,8 @@ fn smallest_three_quaternion(bytes: [u8; 4]) -> Result<[f32; 4], SplatError> {
             "quaternion mode byte {mode_byte} falls outside 252..=255"
         )));
     }
-    let mode = usize::from(mode_byte - 252);
+    let mode = usize::from(mode_byte.saturating_sub(252));
+    debug_assert!(mode < 4);
     let component = |byte: u8| (f32::from(byte) / 255.0 - 0.5) * 2.0 / SQRT_2;
     let kept = [
         component(bytes[0]),
@@ -1190,7 +1219,9 @@ fn smallest_three_quaternion(bytes: [u8; 4]) -> Result<[f32; 4], SplatError> {
     }
     let remaining = 1.0 - (kept[0] * kept[0] + kept[1] * kept[1] + kept[2] * kept[2]);
     wxyz[mode] = remaining.max(0.0).sqrt();
-    Ok(normalize_quaternion([wxyz[1], wxyz[2], wxyz[3], wxyz[0]]))
+    let normalized = normalize_quaternion([wxyz[1], wxyz[2], wxyz[3], wxyz[0]]);
+    debug_assert!(normalized.iter().all(|v| v.is_finite()));
+    Ok(normalized)
 }
 
 /// SOG version 3 orientation: a 24-bit exponential map in the RGB bytes.

@@ -26,7 +26,7 @@ fn gaussian(position: [f32; 3], scale: f32) -> Gaussian {
 }
 
 fn gaussian_scene(items: Vec<Gaussian>) -> SplatScene {
-    SplatScene::new().with_set(PrimitiveSet::Gaussians(items))
+    SplatScene::new().with_set(PrimitiveSet::Gaussians(items.into()))
 }
 
 fn mixed_scene() -> SplatScene {
