@@ -159,7 +159,9 @@ fn parse_committed_value(
     if let Some(expr) = formula_body(input) {
         return parse_formula_value(state, addr, expr);
     }
-    if let Ok(n) = input.parse::<f64>() {
+    if let Ok(n) = input.parse::<f64>()
+        && n.is_finite()
+    {
         return Some(crate::cell::CellValue::Number(n));
     }
     Some(parse_literal_value(input))

@@ -60,8 +60,14 @@ fn sum_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     let mut sum = f64::default();
     for arg in args {
         if let crate::cell::CellValue::Number(n) = arg {
+            if !n.is_finite() {
+                return crate::cell::CellValue::Error(crate::cell::CellError::ValueError);
+            }
             sum += n;
         }
+    }
+    if !sum.is_finite() {
+        return crate::cell::CellValue::Error(crate::cell::CellError::ValueError);
     }
     crate::cell::CellValue::Number(sum)
 }
@@ -74,12 +80,18 @@ fn average_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     let mut count = 0usize;
     for arg in args {
         if let crate::cell::CellValue::Number(n) = arg {
+            if !n.is_finite() {
+                return crate::cell::CellValue::Error(crate::cell::CellError::ValueError);
+            }
             sum += n;
             count = count.saturating_add(1);
         }
     }
     debug_assert!(count <= args.len());
-    debug_assert!(sum.is_finite() || sum.is_infinite());
+    if !sum.is_finite() {
+        return crate::cell::CellValue::Error(crate::cell::CellError::ValueError);
+    }
+    debug_assert!(sum.is_finite());
     if count > 0 {
         crate::cell::CellValue::Number(sum / f64_from_usize(count))
     } else {
@@ -96,6 +108,9 @@ fn min_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     let mut has_number = false;
     for arg in args {
         if let crate::cell::CellValue::Number(n) = arg {
+            if !n.is_finite() {
+                return crate::cell::CellValue::Error(crate::cell::CellError::ValueError);
+            }
             min = min.min(*n);
             has_number = true;
         }
@@ -117,6 +132,9 @@ fn max_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     let mut has_number = false;
     for arg in args {
         if let crate::cell::CellValue::Number(n) = arg {
+            if !n.is_finite() {
+                return crate::cell::CellValue::Error(crate::cell::CellError::ValueError);
+            }
             max = max.max(*n);
             has_number = true;
         }
