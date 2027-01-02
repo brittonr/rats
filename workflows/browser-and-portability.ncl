@@ -14,7 +14,7 @@
 #   lattice lint --strict workflows/browser-and-portability.ncl
 #   lattice plan workflows/browser-and-portability.ncl
 #   lattice sim --all-branches workflows/browser-and-portability.ncl
-let S = import "./shared_contracts.ncl" in
+let S = import "../lib/workflow_contracts.ncl" in
 let Workflow = S.Workflow in
 let out_setup = "OUT=\"${RATS_LATTICE_OUT_ROOT:-target/lattice-receipts}/browser-and-portability\"; mkdir -p \"$OUT\" target/portability-receipts" in
 let lane_labels = [

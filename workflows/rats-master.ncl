@@ -12,7 +12,7 @@
 #   lattice lint --strict workflows/rats-master.ncl
 #   lattice plan workflows/rats-master.ncl
 #   lattice sim --all-branches workflows/rats-master.ncl
-let S = import "./shared_contracts.ncl" in
+let S = import "../lib/workflow_contracts.ncl" in
 let Workflow = S.Workflow in
 let out_base = "BASE=\"${RATS_LATTICE_OUT_ROOT:-target/lattice-receipts}\"; OUT=\"$BASE/rats-master\"; mkdir -p \"$OUT\"" in
 let suite_labels = [

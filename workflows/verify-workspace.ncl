@@ -12,7 +12,7 @@
 #   lattice lint --strict workflows/verify-workspace.ncl
 #   lattice plan workflows/verify-workspace.ncl
 #   lattice sim --all-branches workflows/verify-workspace.ncl
-let S = import "./shared_contracts.ncl" in
+let S = import "../lib/workflow_contracts.ncl" in
 let Workflow = S.Workflow in
 let out_setup = "OUT=\"${RATS_LATTICE_OUT_ROOT:-target/lattice-receipts}/verify-workspace\"; mkdir -p \"$OUT\"" in
 let lane_labels = [

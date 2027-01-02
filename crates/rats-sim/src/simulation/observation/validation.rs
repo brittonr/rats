@@ -150,7 +150,10 @@ fn sensitive_value(value: &str) -> bool {
 }
 
 fn valid_hash(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 const fn valid_outcome(event: SimulationProbeEvent, outcome: SimulationProbeOutcome) -> bool {

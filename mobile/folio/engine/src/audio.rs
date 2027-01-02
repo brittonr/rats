@@ -253,6 +253,20 @@ impl TimedChapter {
                 self.spine
             );
         }
+        self.validate_audio_parts()?;
+        if self.duration_ms > 0 {
+            ensure!(
+                !self.parts.is_empty(),
+                "chapter {}: has duration but no audio parts",
+                self.spine
+            );
+        }
+        self.validate_cues(&self.segments, "segment")?;
+        self.validate_cues(&self.words, "word")?;
+        Ok(())
+    }
+
+    fn validate_audio_parts(&self) -> Result<()> {
         let mut names = HashSet::new();
         let mut previous_end = 0u64;
         for part in &self.parts {
@@ -305,15 +319,6 @@ impl TimedChapter {
             );
             previous_end = end;
         }
-        if self.duration_ms > 0 {
-            ensure!(
-                !self.parts.is_empty(),
-                "chapter {}: has duration but no audio parts",
-                self.spine
-            );
-        }
-        self.validate_cues(&self.segments, "segment")?;
-        self.validate_cues(&self.words, "word")?;
         Ok(())
     }
 
@@ -516,9 +521,12 @@ fn valid_file_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-/// A SHA-256 digest: 64 hexadecimal characters.
+/// A SHA-256 digest: 64 lowercase hexadecimal characters.
 fn valid_digest(digest: &str) -> bool {
-    digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+    digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Efficient sentence pieces with their pauses, shared by [`sentences`] and

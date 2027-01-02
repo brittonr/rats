@@ -11,7 +11,7 @@
 #   lattice lint --strict workflows/quality-and-octet.ncl
 #   lattice plan workflows/quality-and-octet.ncl
 #   lattice sim --all-branches workflows/quality-and-octet.ncl
-let S = import "./shared_contracts.ncl" in
+let S = import "../lib/workflow_contracts.ncl" in
 let Workflow = S.Workflow in
 let out_setup = "OUT=\"${RATS_LATTICE_OUT_ROOT:-target/lattice-receipts}/quality-and-octet\"; mkdir -p \"$OUT\"" in
 let lane_labels = [

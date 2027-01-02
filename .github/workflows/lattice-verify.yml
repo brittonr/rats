@@ -51,11 +51,12 @@ jobs:
           nickel --version
           lattice --version
 
-      - name: Typecheck shared Nickel contracts
+      - name: Typecheck shared Nickel contracts and check pre-commit prelude
         shell: bash
         run: |
           set -euo pipefail
-          nickel typecheck workflows/shared_contracts.ncl
+          nickel typecheck lib/workflow_contracts.ncl
+          lattice pre-commit prelude --check workflows/pre-commit-prelude.ncl
 
       - name: Validate, strictly lint, plan, simulate, and import all Lattice DAGs
         shell: bash
@@ -73,17 +74,18 @@ jobs:
 
           validated=0
           for wf in "${workflows[@]}"; do
-            if [ "$(basename "$wf")" = "shared_contracts.ncl" ]; then
+            base="$(basename "$wf")"
+            if [ "$base" = "shared_contracts.ncl" ] || [ "$base" = "pre-commit-prelude.ncl" ]; then
               continue
             fi
             echo "== Validating $wf =="
             nickel typecheck "$wf"
-            nickel export "$wf" >/dev/null
+            wf_json="$(nickel export "$wf")"
+            wf_name="$(printf '%s' "$wf_json" | jq -r '.meta.name')"
             lattice lint --strict "$wf"
             lattice plan "$wf"
             lattice sim --all-branches "$wf"
             lattice --data-dir "$tmp_data_dir" import "$wf"
-            wf_name="$(basename "$wf" .ncl)"
             lattice --data-dir "$tmp_data_dir" authority inspect "$wf_name" >/dev/null
             validated=$((validated + 1))
           done

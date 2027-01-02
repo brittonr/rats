@@ -14,7 +14,7 @@
 #   lattice lint --strict workflows/mantle-kiln-ratchet.ncl
 #   lattice plan workflows/mantle-kiln-ratchet.ncl
 #   lattice sim --all-branches workflows/mantle-kiln-ratchet.ncl
-let S = import "./shared_contracts.ncl" in
+let S = import "../lib/workflow_contracts.ncl" in
 let Workflow = S.Workflow in
 let nu_out =
   "let out_root = (($env.RATS_LATTICE_OUT_ROOT? | default \"target/lattice-receipts\") | path join \"mantle-kiln-ratchet\"); mkdir $out_root;"

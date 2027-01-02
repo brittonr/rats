@@ -275,7 +275,7 @@ def resolve-repo-root [explicit_root: string]: nothing -> string {
 
 def cache-file-path []: nothing -> string {
     let base = ($env.XDG_CACHE_HOME? | default (($env.HOME? | default "/tmp") | path join ".cache"))
-    $base | path join "rats" "devshell-resolved-v1.json"
+    $base | path join "rats" "devshell-resolved-v3.json"
 }
 
 def load-cache [use_cache: bool]: nothing -> record {
@@ -326,6 +326,10 @@ def profile-bin-dirs []: nothing -> list<string> {
     $dirs
 }
 
+def is-store-pinned-tool [name: string]: nothing -> bool {
+    $name in ["dx", "wasm-bindgen", "chromium"]
+}
+
 def resolve-tool-fast [
     name: string
     bin: string
@@ -336,6 +340,21 @@ def resolve-tool-fast [
     let env_override = ($env | get -o $env_key | default "" | str trim)
     if (not ($env_override | is-empty)) and ($env_override | path exists) {
         return { found: true, path: ($env_override | path expand), source: $"env:($env_key)" }
+    }
+
+    let prefer_store = (is-store-pinned-tool $name)
+
+    if $prefer_store {
+        let cached_path = ($cached_tools | get -o $name | default "")
+        if (not ($cached_path | is-empty)) and ($cached_path | path exists) and (($cached_path | str starts-with "/mantle/store/") or ($cached_path | str starts-with "/nix/store/")) {
+            let src = if ($cached_path | str starts-with "/mantle/store/") {
+                "mantle_store_cache"
+            } else {
+                "nix_store_cache"
+            }
+            return { found: true, path: $cached_path, source: $src }
+        }
+        return { found: false, path: "", source: "unresolved" }
     }
 
     let direct = (which $bin | get -o 0.path | default "")
@@ -673,7 +692,18 @@ def resolve-devshell [
     }
 
     # Step 6: Assemble deterministic zero-Nix environment tailored to the selected profile.
+    # Prepend store-pinned tools (e.g. dx, chromium) ahead of ~/.cargo/bin and host profiles
+    # so pinned store binaries cannot be shadowed by unpinned or incompatible host binaries.
     mut prepend_bin_dirs = []
+    for tool_name in ["dx", "wasm-bindgen", "chromium"] {
+        let info = ($opt_resolved | get -o $tool_name | default { found: false, path: "" })
+        if $info.found {
+            let d = ($info.path | path dirname)
+            if not ($d in $prepend_bin_dirs) {
+                $prepend_bin_dirs = ($prepend_bin_dirs | append $d)
+            }
+        }
+    }
     for tool_name in ["clang", "mold", "pkg-config", "ar", "rustc", "cargo", "git", "nu", "nickel", "jq", "b3sum"] {
         let info = ($req_resolved | get -o $tool_name | default { found: false, path: "" })
         if $info.found {

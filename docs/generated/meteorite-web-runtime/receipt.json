@@ -1,6 +1,6 @@
 {
   "browser": "Chromium 149.0.7827.53",
-  "bundle_hash": "b3f6338cc2c9cb9eca58705896dc076623977b69",
+  "bundle_hash": "180422ff693e56fcde60a08ce864a050985b85e7",
   "command_hash": "6923f9bf56205991e6ce4e25ce18f4dc776304c2",
   "command_id": "meteorite-showcase-web.v1",
   "grades": {
@@ -17,7 +17,7 @@
     "not accessibility-tree, screen-reader, visual, security, release, or downstream evidence"
   ],
   "package": "met-showcase",
-  "package_set_hash": "335739dd308965b9777e3df3fb19da8385554108270c59925455486cb2f2dcb2",
+  "package_set_hash": "6993010e9fb8548122408144e013f4c9b67edcfde55065b311679c04372dfc1b",
   "profile": "meteorite-showcase-web",
   "runner": "x86_64-unknown-linux-gnu",
   "scenarios": {
@@ -29,7 +29,7 @@
     "theme": "dark-to-light"
   },
   "schema": "rats.meteorite-showcase-web-runtime.v1",
-  "source_hash": "dc07d08686d62df9725752b3f00536116f2ec5a9",
-  "source_revision": "ab4a6a6786ed0c480585676cba7dc785f103f4fc",
+  "source_hash": "c587d4b2b51fa79731566f86dba70a6a19b29290",
+  "source_revision": "d49681ab5459d8a6fb646cb6b9a8c6dab4ee338a",
   "target": "wasm32-unknown-unknown"
 }

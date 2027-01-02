@@ -132,7 +132,7 @@ in
     dx = {
       bin = "dx",
       description = "Dioxus CLI for building and serving the Meteorite browser showcase",
-      store_name_prefixes = ["dioxus-cli-"],
+      store_name_prefixes = ["dioxus-cli-0.7.", "dioxus-cli-"],
       exclude_patterns = [".drv", "-musl-", "-aarch64-", "-doc", "-man", "-nls", "-dev", ".tar.gz", ".tar.xz"],
     },
     trunk = {
@@ -143,7 +143,8 @@ in
     wasm-bindgen = {
       bin = "wasm-bindgen",
       description = "WebAssembly JS/DOM bindings generator for browser targets",
-      store_name_prefixes = ["wasm-bindgen-cli-"],
+      store_name_prefixes = ["wasm-bindgen-cli-0.2.121", "wasm-bindgen-cli-"],
+      exclude_patterns = [".drv", "-musl-", "-aarch64-", "-doc", "-man", "-nls", "-dev", ".tar.gz", "-vendor"],
     },
     wasm-opt = {
       bin = "wasm-opt",
@@ -153,7 +154,8 @@ in
     chromium = {
       bin = "chromium",
       description = "Headless Chromium browser for DOM/WASM smoke and accessibility receipts",
-      store_name_prefixes = ["chromium-"],
+      store_name_prefixes = ["chromium-149.0.7827.53", "chromium-"],
+      exclude_patterns = [".drv", "-musl-", "-aarch64-", "-doc", "-man", "-nls", "-dev", "-sandbox", ".patch"],
     },
     firefox = {
       bin = "firefox",
