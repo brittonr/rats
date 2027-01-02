@@ -38,8 +38,8 @@ pub struct EvictionPolicy {
     pub frequency_weight: f64,
     /// Weight for compute time (0.0–1.0).
     pub compute_weight: f64,
-    /// Weight for size (0.0–1.0).
-    pub size_weight: f64,
+    /// Weight for byte footprint (0.0–1.0).
+    pub footprint_weight: f64,
     /// Minimum age in seconds before an entry can be evicted.
     pub min_age_seconds: u64,
 }
@@ -50,7 +50,7 @@ impl Default for EvictionPolicy {
             recency_weight: DEFAULT_RECENCY_WEIGHT,
             frequency_weight: DEFAULT_FREQUENCY_WEIGHT,
             compute_weight: DEFAULT_COMPUTE_WEIGHT,
-            size_weight: DEFAULT_SIZE_WEIGHT,
+            footprint_weight: DEFAULT_SIZE_WEIGHT,
             min_age_seconds: DEFAULT_MIN_AGE_SECONDS,
         };
         debug_assert!(policy.is_normalized(), "eviction policy weights must sum to one");
@@ -64,7 +64,7 @@ impl EvictionPolicy {
     }
 
     fn weight_sum(&self) -> f64 {
-        self.recency_weight + self.frequency_weight + self.compute_weight + self.size_weight
+        self.recency_weight + self.frequency_weight + self.compute_weight + self.footprint_weight
     }
 }
 
@@ -93,9 +93,9 @@ impl TierThresholds {
     /// Determine the appropriate tier for an entry based on its access patterns.
     pub fn determine_tier<V: Clone>(
         &self,
-        entry: &crate::item::CacheEntry<V>,
+        entry: &crate::item::Entry<V>,
         now: web_time::Instant,
-    ) -> crate::item::CacheTier {
+    ) -> crate::item::Tier {
         self.classify(entry.access_frequency, entry, now)
     }
 
@@ -105,24 +105,24 @@ impl TierThresholds {
     /// reads: its stored tier and rate never change.
     pub fn current_tier<V: Clone>(
         &self,
-        entry: &crate::item::CacheEntry<V>,
+        entry: &crate::item::Entry<V>,
         now: web_time::Instant,
-    ) -> crate::item::CacheTier {
+    ) -> crate::item::Tier {
         self.classify(entry.frequency_at(now), entry, now)
     }
 
     fn classify<V: Clone>(
         &self,
         frequency_per_minute: f64,
-        entry: &crate::item::CacheEntry<V>,
+        entry: &crate::item::Entry<V>,
         now: web_time::Instant,
-    ) -> crate::item::CacheTier {
+    ) -> crate::item::Tier {
         if frequency_per_minute >= self.hot_frequency {
-            crate::item::CacheTier::Hot
+            crate::item::Tier::Hot
         } else if frequency_per_minute >= self.warm_frequency {
-            crate::item::CacheTier::Warm
+            crate::item::Tier::Warm
         } else if now.duration_since(entry.last_access).as_secs() >= self.cold_age_seconds {
-            crate::item::CacheTier::Cold
+            crate::item::Tier::Cold
         } else {
             entry.tier
         }
@@ -135,7 +135,7 @@ impl TierThresholds {
 /// compute time, size, priority, and tier.
 pub fn calculate_eviction_score<V: Clone>(
     policy: &EvictionPolicy,
-    entry: &crate::item::CacheEntry<V>,
+    entry: &crate::item::Entry<V>,
     now: web_time::Instant,
 ) -> f64 {
     let standing = EntryStanding {
@@ -148,7 +148,7 @@ pub fn calculate_eviction_score<V: Clone>(
 
 /// How an entry stands at the moment it is scored: its tier and access rate as of `now`.
 pub(crate) struct EntryStanding {
-    pub tier: crate::item::CacheTier,
+    pub tier: crate::item::Tier,
     pub frequency_per_minute: f64,
     pub now: web_time::Instant,
 }
@@ -157,7 +157,7 @@ pub(crate) struct EntryStanding {
 /// [`TierThresholds::current_tier`]) instead of those stored at the entry's last read.
 pub(crate) fn calculate_eviction_score_at<V: Clone>(
     policy: &EvictionPolicy,
-    entry: &crate::item::CacheEntry<V>,
+    entry: &crate::item::Entry<V>,
     standing: EntryStanding,
 ) -> f64 {
     let EntryStanding {
@@ -180,7 +180,7 @@ pub(crate) fn calculate_eviction_score_at<V: Clone>(
     let base_score = policy.recency_weight * recency_score
         + policy.frequency_weight * frequency_score
         + policy.compute_weight * compute_score
-        + policy.size_weight * byte_score_factor;
+        + policy.footprint_weight * byte_score_factor;
 
     let score = base_score * priority_multiplier(entry.priority) * tier_multiplier(tier);
     debug_assert!(score.is_finite(), "eviction score must be finite");
@@ -188,19 +188,19 @@ pub(crate) fn calculate_eviction_score_at<V: Clone>(
     score
 }
 
-fn priority_multiplier(priority: crate::item::CachePriority) -> f64 {
+fn priority_multiplier(priority: crate::item::Priority) -> f64 {
     match priority {
-        crate::item::CachePriority::Low => LOW_PRIORITY_MULTIPLIER,
-        crate::item::CachePriority::Normal => NORMAL_PRIORITY_MULTIPLIER,
-        crate::item::CachePriority::High => HIGH_PRIORITY_MULTIPLIER,
-        crate::item::CachePriority::Critical => CRITICAL_PRIORITY_MULTIPLIER,
+        crate::item::Priority::Low => LOW_PRIORITY_MULTIPLIER,
+        crate::item::Priority::Normal => NORMAL_PRIORITY_MULTIPLIER,
+        crate::item::Priority::High => HIGH_PRIORITY_MULTIPLIER,
+        crate::item::Priority::Critical => CRITICAL_PRIORITY_MULTIPLIER,
     }
 }
 
-fn tier_multiplier(tier: crate::item::CacheTier) -> f64 {
+fn tier_multiplier(tier: crate::item::Tier) -> f64 {
     match tier {
-        crate::item::CacheTier::Hot => HOT_TIER_MULTIPLIER,
-        crate::item::CacheTier::Warm => WARM_TIER_MULTIPLIER,
-        crate::item::CacheTier::Cold => COLD_TIER_MULTIPLIER,
+        crate::item::Tier::Hot => HOT_TIER_MULTIPLIER,
+        crate::item::Tier::Warm => WARM_TIER_MULTIPLIER,
+        crate::item::Tier::Cold => COLD_TIER_MULTIPLIER,
     }
 }

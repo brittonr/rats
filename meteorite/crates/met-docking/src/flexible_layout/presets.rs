@@ -1,7 +1,6 @@
 //! Functional core: predefined layout presets
 
 use std::collections::HashMap;
-use std::sync::RwLock;
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -262,10 +261,10 @@ impl PresetInfo {
     }
 }
 
-/// Storage for custom presets with in-memory cache and persistent backend
+/// Single-owner in-memory storage for custom presets.
 pub struct PresetStorage {
     /// In-memory cache of presets
-    presets: RwLock<HashMap<String, CustomPresetData>>,
+    presets: HashMap<String, CustomPresetData>,
 }
 
 impl Default for PresetStorage {
@@ -278,87 +277,111 @@ impl PresetStorage {
     /// Create new preset storage
     pub fn new() -> Self {
         Self {
-            presets: RwLock::new(HashMap::new()),
+            presets: HashMap::new(),
         }
     }
 
     /// Save a custom preset to in-memory cache
     /// Call `persist_preset` to save to storage backend
-    pub fn save_preset(&self, name: String, layout: LayoutTree) {
+    pub fn save_preset(&mut self, name: String, layout: LayoutTree) {
         let preset_data = CustomPresetData::new(name.clone(), layout);
-        if let Ok(mut presets) = self.presets.write() {
-            presets.insert(name, preset_data);
-        }
+        self.presets.insert(name, preset_data);
     }
 
     /// Save a preset with full metadata
-    pub fn save_preset_data(&self, preset_data: CustomPresetData) {
-        if let Ok(mut presets) = self.presets.write() {
-            presets.insert(preset_data.name.clone(), preset_data);
-        }
+    pub fn save_preset_data(&mut self, preset_data: CustomPresetData) {
+        self.presets.insert(preset_data.name.clone(), preset_data);
     }
 
     /// Load a custom preset from in-memory cache
     pub fn load_preset(&self, name: &str) -> Option<LayoutTree> {
-        self.presets.read().ok().and_then(|presets| presets.get(name).map(|p| p.layout.clone()))
+        self.presets.get(name).map(|p| p.layout.clone())
     }
 
     /// Load full preset data
     pub fn load_preset_data(&self, name: &str) -> Option<CustomPresetData> {
-        self.presets.read().ok().and_then(|presets| presets.get(name).cloned())
+        self.presets.get(name).cloned()
     }
 
     /// List all custom preset names
     pub fn list_presets(&self) -> Vec<String> {
-        self.presets.read().ok().map(|presets| presets.keys().cloned().collect()).unwrap_or_default()
+        self.presets.keys().cloned().collect()
     }
 
     /// List all custom presets with metadata
     pub fn list_preset_infos(&self) -> Vec<CustomPresetData> {
-        self.presets.read().ok().map(|presets| presets.values().cloned().collect()).unwrap_or_default()
+        self.presets.values().cloned().collect()
     }
 
     /// Delete a custom preset from in-memory cache
-    pub fn delete_preset(&self, name: &str) -> bool {
-        self.presets.write().ok().map(|mut presets| presets.remove(name).is_some()).unwrap_or(false)
+    pub fn delete_preset(&mut self, name: &str) -> bool {
+        self.presets.remove(name).is_some()
     }
 
     /// Check if a preset exists
     pub fn has_preset(&self, name: &str) -> bool {
-        self.presets.read().ok().map(|presets| presets.contains_key(name)).unwrap_or(false)
+        self.presets.contains_key(name)
     }
 
     /// Get preset count
     pub fn count(&self) -> usize {
-        self.presets.read().ok().map(|presets| presets.len()).unwrap_or(0)
+        self.presets.len()
     }
 
     /// Clear all presets from cache (doesn't affect storage)
-    pub fn clear(&self) {
-        if let Ok(mut presets) = self.presets.write() {
-            presets.clear();
-        }
+    pub fn clear(&mut self) {
+        self.presets.clear();
     }
 
     /// Export all presets as JSON for backup
     pub fn export_all_as_json(&self) -> Result<String, String> {
-        let presets = self.presets.read().map_err(|e| format!("Failed to read presets: {e}"))?;
-
-        let data: Vec<&CustomPresetData> = presets.values().collect();
+        let data: Vec<&CustomPresetData> = self.presets.values().collect();
         serde_json::to_string_pretty(&data).map_err(|e| format!("JSON serialization error: {e}"))
     }
 
     /// Import presets from JSON backup
-    pub fn import_from_json(&self, json: &str) -> Result<usize, String> {
+    pub fn import_from_json(&mut self, json: &str) -> Result<usize, String> {
         let data: Vec<CustomPresetData> = serde_json::from_str(json).map_err(|e| format!("JSON parse error: {e}"))?;
 
         let count = data.len();
-        let mut presets = self.presets.write().map_err(|e| format!("Failed to write presets: {e}"))?;
-
         for preset in data {
-            presets.insert(preset.name.clone(), preset);
+            self.presets.insert(preset.name.clone(), preset);
         }
 
         Ok(count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preset_storage_supports_single_owner_crud_and_json_round_trip() {
+        let mut storage = PresetStorage::new();
+        assert_eq!(storage.count(), 0);
+
+        let layout = LayoutPreset::Default.build().expect("default layout builds");
+        storage.save_preset_data(
+            CustomPresetData::new_with_timestamp("custom-1".to_string(), layout.clone(), 42)
+                .with_description("desc"),
+        );
+        assert!(storage.has_preset("custom-1"));
+        assert_eq!(storage.count(), 1);
+        assert!(storage.load_preset("custom-1").is_some());
+        assert_eq!(
+            storage.load_preset_data("custom-1").and_then(|d| d.description),
+            Some("desc".to_string())
+        );
+
+        let exported = storage.export_all_as_json().expect("export succeeds");
+        storage.clear();
+        assert_eq!(storage.count(), 0);
+
+        let imported = storage.import_from_json(&exported).expect("import succeeds");
+        assert_eq!(imported, 1);
+        assert!(storage.has_preset("custom-1"));
+        assert!(storage.delete_preset("custom-1"));
+        assert!(!storage.delete_preset("custom-1"));
     }
 }

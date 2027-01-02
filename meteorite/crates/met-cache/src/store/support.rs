@@ -9,19 +9,17 @@ pub(crate) const MIN_CACHE_SIZE_BYTES: u64 = 1_048_576;
 pub(crate) const SIZE_ADJUSTMENT_DIVISOR: u64 = 10;
 
 const CRITICAL_PRESSURE_DIVISOR: u64 = 2;
-const EMPTY_KEY_ERROR: &str = "cache key cannot be empty";
-const ZERO_SIZE_ERROR: &str = "cache entry size_bytes must be greater than zero";
 const TIER_DISTRIBUTION_CAPACITY: usize = 3;
 const HOT_TIER_LABEL: &str = "hot";
 const WARM_TIER_LABEL: &str = "warm";
 const COLD_TIER_LABEL: &str = "cold";
 
-pub(crate) fn validate_put<V>(request: &crate::store::PutEntry<V>) -> Result<(), String> {
+pub(crate) fn validate_put<V>(request: &super::PutEntry<V>) -> Result<(), super::PutError> {
     if request.key.is_empty() {
-        return Err(EMPTY_KEY_ERROR.to_string());
+        return Err(super::PutError::EmptyKey);
     }
     if request.size.is_zero() {
-        return Err(ZERO_SIZE_ERROR.to_string());
+        return Err(super::PutError::ZeroSize);
     }
     Ok(())
 }
@@ -38,21 +36,18 @@ pub(crate) fn adjusted_max_size_bytes(current_max: u64, pressure: crate::MemoryP
 }
 
 pub(crate) fn entry_count_u32(count: usize) -> u32 {
-    match u32::try_from(count) {
-        Ok(value) => value,
-        Err(_) => MAX_CACHE_ENTRIES,
+    if let Ok(value) = u32::try_from(count) {
+        return value;
     }
+    MAX_CACHE_ENTRIES
 }
 
 pub(crate) fn count_as_u64(count: usize) -> u64 {
-    match u64::try_from(count) {
-        Ok(value) => value,
-        Err(_) => u64::MAX,
-    }
+    u64::from(entry_count_u32(count))
 }
 
 pub(crate) fn tier_distribution<V: Clone>(
-    entries: &std::collections::HashMap<String, crate::item::CacheEntry<V>>,
+    entries: &std::collections::HashMap<String, crate::item::Entry<V>>,
 ) -> std::collections::HashMap<String, u32> {
     let mut distribution = empty_tier_distribution();
     for entry in entries.values() {
@@ -65,7 +60,7 @@ pub(crate) fn tier_distribution<V: Clone>(
 }
 
 pub(crate) fn average_compute_millis<V: Clone>(
-    entries: &std::collections::HashMap<String, crate::item::CacheEntry<V>>,
+    entries: &std::collections::HashMap<String, crate::item::Entry<V>>,
 ) -> f64 {
     if entries.is_empty() {
         return 0.0;
@@ -75,7 +70,7 @@ pub(crate) fn average_compute_millis<V: Clone>(
 }
 
 pub(crate) fn memory_efficiency<V: Clone>(
-    entries: &std::collections::HashMap<String, crate::item::CacheEntry<V>>,
+    entries: &std::collections::HashMap<String, crate::item::Entry<V>>,
     current_size_bytes: u64,
 ) -> f64 {
     let total_value = entries
@@ -90,7 +85,7 @@ pub(crate) fn memory_efficiency<V: Clone>(
     }
 }
 
-pub(crate) fn entry_size_sum<V: Clone>(entries: &std::collections::HashMap<String, crate::item::CacheEntry<V>>) -> u64 {
+pub(crate) fn entry_size_sum<V: Clone>(entries: &std::collections::HashMap<String, crate::item::Entry<V>>) -> u64 {
     entries.values().map(|entry| entry.size.bytes()).fold(0_u64, u64::saturating_add)
 }
 
@@ -107,10 +102,10 @@ fn increment_tier(distribution: &mut std::collections::HashMap<String, u32>, lab
     *count = count.saturating_add(1);
 }
 
-fn tier_label(tier: crate::item::CacheTier) -> &'static str {
+fn tier_label(tier: crate::item::Tier) -> &'static str {
     match tier {
-        crate::item::CacheTier::Hot => HOT_TIER_LABEL,
-        crate::item::CacheTier::Warm => WARM_TIER_LABEL,
-        crate::item::CacheTier::Cold => COLD_TIER_LABEL,
+        crate::item::Tier::Hot => HOT_TIER_LABEL,
+        crate::item::Tier::Warm => WARM_TIER_LABEL,
+        crate::item::Tier::Cold => COLD_TIER_LABEL,
     }
 }

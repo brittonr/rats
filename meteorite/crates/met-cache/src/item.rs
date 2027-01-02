@@ -10,7 +10,7 @@ const SECONDS_PER_MINUTE: f64 = 60.0;
 
 /// Hot/Warm/Cold classification for tiered caching.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum CacheTier {
+pub enum Tier {
     /// Frequently accessed, highest eviction resistance.
     Hot,
     /// Moderately accessed.
@@ -33,7 +33,7 @@ pub enum CacheTier {
     serde::Serialize,
     serde::Deserialize
 )]
-pub enum CachePriority {
+pub enum Priority {
     Low,
     Normal,
     High,
@@ -42,7 +42,7 @@ pub enum CachePriority {
 
 /// Multi-factor cache entry with access tracking.
 #[derive(Clone)]
-pub struct CacheEntry<V: Clone> {
+pub struct Entry<V: Clone> {
     /// The cached value.
     pub data: V,
     /// Validated size used for eviction decisions.
@@ -58,20 +58,20 @@ pub struct CacheEntry<V: Clone> {
     /// How long the value took to compute.
     pub computation_cost: std::time::Duration,
     /// User-defined priority.
-    pub priority: CachePriority,
+    pub priority: Priority,
     /// Current tier classification.
-    pub tier: CacheTier,
+    pub tier: Tier,
     /// Recent access timestamps, bounded by [`MAX_ACCESS_PATTERN_HISTORY`].
     pub access_pattern: std::collections::VecDeque<web_time::Instant>,
 }
 
-impl<V: Clone> CacheEntry<V> {
-    /// Create a new entry. Starts in the [`CacheTier::Hot`] tier.
+impl<V: Clone> Entry<V> {
+    /// Create a new entry. Starts in the [`Tier::Hot`] tier.
     pub fn new(
         data: V,
         size: crate::ByteSize,
         computation_cost: std::time::Duration,
-        priority: CachePriority,
+        priority: Priority,
         now: web_time::Instant,
     ) -> Self {
         debug_assert!(!size.is_zero(), "cache entries must have a positive size");
@@ -85,7 +85,7 @@ impl<V: Clone> CacheEntry<V> {
             access_frequency: INITIAL_ACCESS_FREQUENCY_PER_MINUTE,
             computation_cost,
             priority,
-            tier: CacheTier::Hot,
+            tier: Tier::Hot,
             access_pattern: std::collections::VecDeque::with_capacity(MAX_ACCESS_PATTERN_HISTORY_CAPACITY),
         }
     }

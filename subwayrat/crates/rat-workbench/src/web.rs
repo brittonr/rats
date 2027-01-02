@@ -3,7 +3,8 @@
 //! The mount holds no model: its draw callback reads the caller-owned
 //! [`Shell`] every animation frame and feeds normalized input back into it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::io;
 use std::rc::Rc;
 
@@ -16,6 +17,53 @@ use rats_workbench::message::{
 
 use crate::app::{Shell, ShellMessage};
 use crate::view;
+
+/// Maximum queued key inputs buffered during a re-entrant callback.
+const MAX_PENDING_INPUTS: usize = 256;
+
+/// Bounded non-re-entrant FIFO queue guarding `Rc<RefCell<...>>` callback dispatch.
+struct NonReentrantInputQueue {
+    pending: RefCell<VecDeque<SurfaceInput>>,
+    is_pumping: Cell<bool>,
+}
+
+struct PumpGuard<'a>(&'a Cell<bool>);
+
+impl Drop for PumpGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
+impl NonReentrantInputQueue {
+    fn new() -> Self {
+        Self {
+            pending: RefCell::new(VecDeque::with_capacity(16)),
+            is_pumping: Cell::new(false),
+        }
+    }
+
+    fn dispatch(&self, input: SurfaceInput, mut handle: impl FnMut(SurfaceInput)) {
+        {
+            let mut pending = self.pending.borrow_mut();
+            if pending.len() >= MAX_PENDING_INPUTS {
+                pending.pop_front();
+            }
+            pending.push_back(input);
+        }
+        if self.is_pumping.replace(true) {
+            return;
+        }
+        let _guard = PumpGuard(&self.is_pumping);
+        loop {
+            let next = self.pending.borrow_mut().pop_front();
+            let Some(item) = next else {
+                break;
+            };
+            handle(item);
+        }
+    }
+}
 
 /// Input callback shared with an external host-owned model.
 pub type InputCallback = Rc<RefCell<Option<Box<dyn FnMut(SurfaceInput)>>>>;
@@ -60,29 +108,40 @@ pub fn mount_shared(shell: Rc<RefCell<Shell>>, host_id: Option<&str>) -> io::Res
     let mut terminal = Terminal::new(backend)?;
     let input_shell = Rc::clone(&shell);
     let key_host = host_id.map(str::to_string);
+    let input_queue = Rc::new(NonReentrantInputQueue::new());
     terminal
         .on_key_event(move |event| {
-            if let Some(input) = normalize_key(event) {
+            let Some(input) = normalize_key(event) else {
+                if let Ok(shell_ref) = input_shell.try_borrow() {
+                    let view = shell_ref.view();
+                    drop(shell_ref);
+                    tag_surface(key_host.as_deref(), &view, STANDALONE_BINDING);
+                }
+                return;
+            };
+            input_queue.dispatch(input, |queued| {
                 let update = input_shell
                     .borrow_mut()
-                    .update(ShellMessage::Input(input));
+                    .update(ShellMessage::Input(queued));
                 for effect in update.effects {
                     let _ = input_shell
                         .borrow_mut()
                         .complete_effect(effect, rats_workbench::message::EffectOutcome::Ok);
                 }
-            }
-            tag_surface(key_host.as_deref(), &input_shell.borrow().view(), STANDALONE_BINDING);
+                let view = input_shell.borrow().view();
+                tag_surface(key_host.as_deref(), &view, STANDALONE_BINDING);
+            });
         })
         .map_err(io::Error::other)?;
     let draw_host = host_id.map(str::to_string);
     terminal.draw_web(move |frame| {
         let area = frame.area();
-        let view = {
-            let mut shell = shell.borrow_mut();
-            shell.resize_if_changed(area.width, area.height);
-            shell.view()
+        let Ok(mut shell_ref) = shell.try_borrow_mut() else {
+            return;
         };
+        shell_ref.resize_if_changed(area.width, area.height);
+        let view = shell_ref.view();
+        drop(shell_ref);
         view::draw(frame, &view);
         tag_surface(draw_host.as_deref(), &view, STANDALONE_BINDING);
     });
@@ -114,19 +173,32 @@ pub fn mount_external(
     let callback = Rc::clone(&on_input);
     let host = host_id.to_string();
     let tag_projection = Rc::clone(&projection);
+    let input_queue = Rc::new(NonReentrantInputQueue::new());
     terminal
         .on_key_event(move |event| {
             if let Some(input) = normalize_key(event) {
-                if let Some(callback) = callback.borrow_mut().as_mut() {
-                    callback(input);
-                }
-                tag_surface(Some(&host), &tag_projection.borrow(), SINK_BINDING);
+                input_queue.dispatch(input, |queued| {
+                    if let Ok(mut cb_ref) = callback.try_borrow_mut() {
+                        if let Some(cb) = cb_ref.as_mut() {
+                            cb(queued);
+                        }
+                    }
+                    if let Ok(proj_ref) = tag_projection.try_borrow() {
+                        let snapshot = proj_ref.clone();
+                        drop(proj_ref);
+                        tag_surface(Some(&host), &snapshot, SINK_BINDING);
+                    }
+                });
             }
         })
         .map_err(io::Error::other)?;
     let host = host_id.to_string();
     terminal.draw_web(move |frame| {
-        let view = projection.borrow().clone();
+        let Ok(proj_ref) = projection.try_borrow() else {
+            return;
+        };
+        let view = proj_ref.clone();
+        drop(proj_ref);
         view::draw(frame, &view);
         tag_surface(Some(&host), &view, SINK_BINDING);
         let area = frame.area();

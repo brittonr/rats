@@ -1,4 +1,5 @@
-use std::collections::BTreeSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeSet, VecDeque};
 
 use ratcore::subwayrat_web_renderer::WebGridBounds;
 
@@ -534,19 +535,82 @@ pub enum BrowserLifecycleDiagnostic {
     PostUnmount,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserHostAttachment {
+    Attached,
+    Detached,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BrowserLifecyclePhase {
+    Unmounted,
+    Mounted {
+        host: BrowserHostAttachment,
+        listener_count: u16,
+        capture: Option<i32>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowserLifecycleState {
-    pub mounted: bool,
-    pub host_attached: bool,
-    pub listener_count: u16,
-    pub observer_registered: bool,
-    pub redraw_registered: bool,
-    pub capture: Option<i32>,
+    pub phase: BrowserLifecyclePhase,
     pub cleanup_count: u64,
     pub mutation_count: u64,
 }
 
+impl Default for BrowserLifecycleState {
+    fn default() -> Self {
+        Self {
+            phase: BrowserLifecyclePhase::Unmounted,
+            cleanup_count: 0,
+            mutation_count: 0,
+        }
+    }
+}
+
 impl BrowserLifecycleState {
+    #[must_use]
+    pub const fn is_mounted(&self) -> bool {
+        matches!(self.phase, BrowserLifecyclePhase::Mounted { .. })
+    }
+
+    #[must_use]
+    pub const fn is_host_attached(&self) -> bool {
+        matches!(
+            self.phase,
+            BrowserLifecyclePhase::Mounted {
+                host: BrowserHostAttachment::Attached,
+                ..
+            }
+        )
+    }
+
+    #[must_use]
+    pub const fn is_observer_registered(&self) -> bool {
+        self.is_mounted()
+    }
+
+    #[must_use]
+    pub const fn is_redraw_registered(&self) -> bool {
+        self.is_mounted()
+    }
+
+    #[must_use]
+    pub const fn listener_count(&self) -> u16 {
+        match self.phase {
+            BrowserLifecyclePhase::Mounted { listener_count, .. } => listener_count,
+            BrowserLifecyclePhase::Unmounted => 0,
+        }
+    }
+
+    #[must_use]
+    pub const fn capture(&self) -> Option<i32> {
+        match self.phase {
+            BrowserLifecyclePhase::Mounted { capture, .. } => capture,
+            BrowserLifecyclePhase::Unmounted => None,
+        }
+    }
+
     pub fn mount(
         &mut self,
         host_attached: bool,
@@ -554,7 +618,7 @@ impl BrowserLifecycleState {
         observer_registered: bool,
         backend_ready: bool,
     ) -> Result<(), BrowserLifecycleDiagnostic> {
-        if self.mounted {
+        if self.is_mounted() {
             return Err(BrowserLifecycleDiagnostic::AlreadyMounted);
         }
         if !host_attached {
@@ -566,47 +630,169 @@ impl BrowserLifecycleState {
         if !backend_ready {
             return Err(BrowserLifecycleDiagnostic::BackendFailed);
         }
-        self.mounted = true;
-        self.host_attached = true;
-        self.listener_count = listener_count;
-        self.observer_registered = true;
-        self.redraw_registered = true;
+        self.phase = BrowserLifecyclePhase::Mounted {
+            host: BrowserHostAttachment::Attached,
+            listener_count,
+            capture: None,
+        };
         self.mutation_count = self.mutation_count.saturating_add(1);
         Ok(())
     }
 
     pub fn set_capture(&mut self, pointer_id: i32) -> Result<(), BrowserLifecycleDiagnostic> {
-        if !self.mounted {
+        let BrowserLifecyclePhase::Mounted { capture, .. } = &mut self.phase else {
             return Err(BrowserLifecycleDiagnostic::PostUnmount);
-        }
-        self.capture = Some(pointer_id);
+        };
+        *capture = Some(pointer_id);
         self.mutation_count = self.mutation_count.saturating_add(1);
         Ok(())
     }
 
+    pub fn clear_capture(&mut self) {
+        if let BrowserLifecyclePhase::Mounted { capture, .. } = &mut self.phase {
+            *capture = None;
+        }
+    }
+
+    pub fn detach_host(&mut self) {
+        if let BrowserLifecyclePhase::Mounted { host, .. } = &mut self.phase {
+            *host = BrowserHostAttachment::Detached;
+        }
+    }
+
     pub fn unmount(&mut self) {
-        if !self.mounted {
+        if !self.is_mounted() {
             return;
         }
-        self.mounted = false;
-        self.host_attached = false;
-        self.listener_count = 0;
-        self.observer_registered = false;
-        self.redraw_registered = false;
-        self.capture = None;
+        self.phase = BrowserLifecyclePhase::Unmounted;
         self.cleanup_count = self.cleanup_count.saturating_add(1);
         self.mutation_count = self.mutation_count.saturating_add(1);
     }
 
     pub fn callback(&mut self) -> Result<(), BrowserLifecycleDiagnostic> {
-        if !self.mounted {
+        let BrowserLifecyclePhase::Mounted { host, .. } = self.phase else {
             return Err(BrowserLifecycleDiagnostic::PostUnmount);
-        }
-        if !self.host_attached {
+        };
+        if host != BrowserHostAttachment::Attached {
             return Err(BrowserLifecycleDiagnostic::DetachedHost);
         }
         self.mutation_count = self.mutation_count.saturating_add(1);
         Ok(())
+    }
+}
+
+/// Event-driven dirty flag and `requestAnimationFrame` coalescing state.
+#[derive(Debug, Default)]
+pub struct DirtyFrameScheduler {
+    dirty: Cell<bool>,
+    frame_scheduled: Cell<bool>,
+}
+
+impl DirtyFrameScheduler {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            dirty: Cell::new(false),
+            frame_scheduled: Cell::new(false),
+        }
+    }
+
+    #[must_use]
+    pub fn is_dirty(&self) -> bool {
+        self.dirty.get()
+    }
+
+    #[must_use]
+    pub fn is_frame_scheduled(&self) -> bool {
+        self.frame_scheduled.get()
+    }
+
+    /// Marks the surface dirty and returns `true` when the caller should
+    /// request a new animation frame (i.e. none is currently scheduled).
+    pub fn mark_dirty(&self) -> bool {
+        self.dirty.set(true);
+        !self.frame_scheduled.get()
+    }
+
+    /// Records whether the animation frame request succeeded.
+    pub fn set_frame_scheduled(&self, scheduled: bool) {
+        self.frame_scheduled.set(scheduled);
+    }
+
+    /// Called at the start of an animation frame callback. Clears the pending
+    /// scheduled flag and returns whether a frame actually needs to be drawn.
+    pub fn begin_scheduled_frame(&self) -> bool {
+        self.frame_scheduled.set(false);
+        self.dirty.replace(false)
+    }
+
+    /// Clears the dirty flag (e.g. immediately before a synchronous paint).
+    pub fn clear_dirty(&self) {
+        self.dirty.set(false);
+    }
+}
+
+/// Bounded non-re-entrant FIFO dispatch mailbox.
+///
+/// Re-entrant pushes while a pump is active enqueue into the bounded
+/// `VecDeque` instead of borrowing the handler state mutably a second time.
+#[derive(Debug)]
+pub struct BoundedDispatchQueue<T> {
+    capacity: usize,
+    queue: RefCell<VecDeque<T>>,
+    is_pumping: Cell<bool>,
+}
+
+struct PumpGuard<'a>(&'a Cell<bool>);
+
+impl Drop for PumpGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
+impl<T> BoundedDispatchQueue<T> {
+    #[must_use]
+    pub fn new(capacity: usize) -> Self {
+        let bounded = capacity.max(1);
+        Self {
+            capacity: bounded,
+            queue: RefCell::new(VecDeque::with_capacity(bounded.min(64))),
+            is_pumping: Cell::new(false),
+        }
+    }
+
+    /// Enqueues `message` and, if no pump is already running on the call stack,
+    /// drains all queued messages sequentially through `handle`.
+    /// Returns the number of messages drained by this call (`0` on re-entrant
+    /// enqueue).
+    pub fn dispatch(&self, message: T, mut handle: impl FnMut(T)) -> usize {
+        {
+            let mut queue = self.queue.borrow_mut();
+            if queue.len() >= self.capacity {
+                queue.pop_front();
+            }
+            queue.push_back(message);
+        }
+        if self.is_pumping.replace(true) {
+            return 0;
+        }
+        let _guard = PumpGuard(&self.is_pumping);
+        let mut drained = 0usize;
+        loop {
+            let next = self.queue.borrow_mut().pop_front();
+            let Some(item) = next else {
+                break;
+            };
+            handle(item);
+            drained = drained.saturating_add(1);
+        }
+        drained
+    }
+
+    #[must_use]
+    pub fn is_pumping(&self) -> bool {
+        self.is_pumping.get()
     }
 }
 
@@ -838,12 +1024,14 @@ mod tests {
             Err(BrowserLifecycleDiagnostic::AlreadyMounted)
         );
         lifecycle.set_capture(9).unwrap();
+        assert_eq!(lifecycle.capture(), Some(9));
         lifecycle.unmount();
         let cleaned = lifecycle.clone();
         lifecycle.unmount();
         assert_eq!(lifecycle, cleaned);
-        assert_eq!(lifecycle.capture, None);
-        assert_eq!(lifecycle.listener_count, 0);
+        assert_eq!(lifecycle.capture(), None);
+        assert_eq!(lifecycle.listener_count(), 0);
+        assert!(!lifecycle.is_redraw_registered());
         assert_eq!(
             lifecycle.callback(),
             Err(BrowserLifecycleDiagnostic::PostUnmount)
@@ -857,9 +1045,53 @@ mod tests {
         lifecycle.mount(true, 3, true, true).unwrap();
         lifecycle.unmount();
         lifecycle.mount(true, 2, true, true).unwrap();
-        assert!(lifecycle.mounted);
+        assert!(lifecycle.is_mounted());
+        assert!(lifecycle.is_host_attached());
+        assert!(lifecycle.is_redraw_registered());
         assert_eq!(lifecycle.cleanup_count, 1);
-        assert_eq!(lifecycle.listener_count, 2);
+        assert_eq!(lifecycle.listener_count(), 2);
+    }
+
+    #[test]
+    fn dirty_frame_scheduler_coalesces_requests_and_stays_quiescent_when_clean() {
+        let scheduler = DirtyFrameScheduler::new();
+        assert!(!scheduler.is_dirty());
+        assert!(!scheduler.is_frame_scheduled());
+
+        assert!(scheduler.mark_dirty());
+        scheduler.set_frame_scheduled(true);
+        assert!(!scheduler.mark_dirty(), "already scheduled frame must coalesce");
+        assert!(scheduler.is_dirty());
+        assert!(scheduler.is_frame_scheduled());
+
+        assert!(scheduler.begin_scheduled_frame());
+        assert!(!scheduler.is_dirty());
+        assert!(!scheduler.is_frame_scheduled());
+
+        assert!(
+            !scheduler.begin_scheduled_frame(),
+            "clean frame must remain quiescent"
+        );
+    }
+
+    #[test]
+    fn bounded_dispatch_queue_handles_reentrant_enqueue_without_panicking() {
+        let queue = BoundedDispatchQueue::new(4);
+        let state = RefCell::new(Vec::new());
+
+        let drained = queue.dispatch(1, |msg| {
+            state.borrow_mut().push(msg);
+            if msg == 1 {
+                let nested = queue.dispatch(2, |m| state.borrow_mut().push(m));
+                assert_eq!(nested, 0, "re-entrant dispatch must enqueue without pumping");
+                let nested2 = queue.dispatch(3, |m| state.borrow_mut().push(m));
+                assert_eq!(nested2, 0);
+            }
+        });
+
+        assert_eq!(drained, 3);
+        assert_eq!(*state.borrow(), vec![1, 2, 3]);
+        assert!(!queue.is_pumping());
     }
 
     #[test]

@@ -71,12 +71,25 @@ pub enum EmbeddedRuntimeDiagnostic {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmbeddedRuntimePhase {
+    Unmounted,
+    Mounting {
+        mount_key: String,
+        fixture_id: String,
+    },
+    Mounted {
+        mount_key: String,
+        fixture_id: String,
+    },
+    Failed {
+        diagnostic: EmbeddedRuntimeDiagnostic,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmbeddedRuntimeState {
     pub generation: MountGeneration,
-    pub status: EmbeddedRuntimeStatus,
-    pub mount_key: Option<String>,
-    pub fixture_id: Option<String>,
-    pub diagnostic: Option<EmbeddedRuntimeDiagnostic>,
+    pub phase: EmbeddedRuntimePhase,
     pub cleanup_count: u64,
     pub callback_count: u64,
 }
@@ -85,10 +98,7 @@ impl Default for EmbeddedRuntimeState {
     fn default() -> Self {
         Self {
             generation: MountGeneration::new(0),
-            status: EmbeddedRuntimeStatus::Unmounted,
-            mount_key: None,
-            fixture_id: None,
-            diagnostic: None,
+            phase: EmbeddedRuntimePhase::Unmounted,
             cleanup_count: 0,
             callback_count: 0,
         }
@@ -96,6 +106,44 @@ impl Default for EmbeddedRuntimeState {
 }
 
 impl EmbeddedRuntimeState {
+    #[must_use]
+    pub const fn status(&self) -> EmbeddedRuntimeStatus {
+        match &self.phase {
+            EmbeddedRuntimePhase::Unmounted => EmbeddedRuntimeStatus::Unmounted,
+            EmbeddedRuntimePhase::Mounting { .. } => EmbeddedRuntimeStatus::Mounting,
+            EmbeddedRuntimePhase::Mounted { .. } => EmbeddedRuntimeStatus::Mounted,
+            EmbeddedRuntimePhase::Failed { .. } => EmbeddedRuntimeStatus::Failed,
+        }
+    }
+
+    #[must_use]
+    pub fn mount_key(&self) -> Option<&str> {
+        match &self.phase {
+            EmbeddedRuntimePhase::Mounting { mount_key, .. }
+            | EmbeddedRuntimePhase::Mounted { mount_key, .. } => Some(mount_key.as_str()),
+            EmbeddedRuntimePhase::Unmounted | EmbeddedRuntimePhase::Failed { .. } => None,
+        }
+    }
+
+    #[must_use]
+    pub fn fixture_id(&self) -> Option<&str> {
+        match &self.phase {
+            EmbeddedRuntimePhase::Mounting { fixture_id, .. }
+            | EmbeddedRuntimePhase::Mounted { fixture_id, .. } => Some(fixture_id.as_str()),
+            EmbeddedRuntimePhase::Unmounted | EmbeddedRuntimePhase::Failed { .. } => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn diagnostic(&self) -> Option<EmbeddedRuntimeDiagnostic> {
+        match &self.phase {
+            EmbeddedRuntimePhase::Failed { diagnostic } => Some(*diagnostic),
+            EmbeddedRuntimePhase::Unmounted
+            | EmbeddedRuntimePhase::Mounting { .. }
+            | EmbeddedRuntimePhase::Mounted { .. } => None,
+        }
+    }
+
     pub fn begin_mount(
         &mut self,
         preflight_accepted: bool,
@@ -110,16 +158,16 @@ impl EmbeddedRuntimeState {
             return Err(EmbeddedRuntimeDiagnostic::StaleGeneration);
         }
         if matches!(
-            self.status,
-            EmbeddedRuntimeStatus::Mounting | EmbeddedRuntimeStatus::Mounted
+            self.phase,
+            EmbeddedRuntimePhase::Mounting { .. } | EmbeddedRuntimePhase::Mounted { .. }
         ) {
             return Err(EmbeddedRuntimeDiagnostic::DuplicateMount);
         }
         self.generation = generation;
-        self.status = EmbeddedRuntimeStatus::Mounting;
-        self.mount_key = Some(mount_key.to_string());
-        self.fixture_id = Some(fixture_id.to_string());
-        self.diagnostic = None;
+        self.phase = EmbeddedRuntimePhase::Mounting {
+            mount_key: mount_key.to_string(),
+            fixture_id: fixture_id.to_string(),
+        };
         Ok(())
     }
 
@@ -128,10 +176,17 @@ impl EmbeddedRuntimeState {
         generation: MountGeneration,
     ) -> Result<(), EmbeddedRuntimeDiagnostic> {
         self.require_current(generation)?;
-        if self.status != EmbeddedRuntimeStatus::Mounting {
+        let EmbeddedRuntimePhase::Mounting {
+            mount_key,
+            fixture_id,
+        } = &self.phase
+        else {
             return Err(EmbeddedRuntimeDiagnostic::BackendFailure);
-        }
-        self.status = EmbeddedRuntimeStatus::Mounted;
+        };
+        self.phase = EmbeddedRuntimePhase::Mounted {
+            mount_key: mount_key.clone(),
+            fixture_id: fixture_id.clone(),
+        };
         Ok(())
     }
 
@@ -141,13 +196,10 @@ impl EmbeddedRuntimeState {
         diagnostic: EmbeddedRuntimeDiagnostic,
     ) -> Result<(), EmbeddedRuntimeDiagnostic> {
         self.require_current(generation)?;
-        if self.status != EmbeddedRuntimeStatus::Mounting {
+        if !matches!(self.phase, EmbeddedRuntimePhase::Mounting { .. }) {
             return Err(EmbeddedRuntimeDiagnostic::DuplicateMount);
         }
-        self.status = EmbeddedRuntimeStatus::Failed;
-        self.diagnostic = Some(diagnostic);
-        self.mount_key = None;
-        self.fixture_id = None;
+        self.phase = EmbeddedRuntimePhase::Failed { diagnostic };
         Ok(())
     }
 
@@ -155,14 +207,11 @@ impl EmbeddedRuntimeState {
         &mut self,
         generation: MountGeneration,
     ) -> Result<(), EmbeddedRuntimeDiagnostic> {
-        if self.status == EmbeddedRuntimeStatus::Unmounted {
+        if matches!(self.phase, EmbeddedRuntimePhase::Unmounted) {
             return Ok(());
         }
         self.require_current(generation)?;
-        self.status = EmbeddedRuntimeStatus::Unmounting;
-        self.mount_key = None;
-        self.fixture_id = None;
-        self.status = EmbeddedRuntimeStatus::Unmounted;
+        self.phase = EmbeddedRuntimePhase::Unmounted;
         self.cleanup_count = self.cleanup_count.saturating_add(1);
         Ok(())
     }
@@ -172,7 +221,7 @@ impl EmbeddedRuntimeState {
         generation: MountGeneration,
     ) -> Result<(), EmbeddedRuntimeDiagnostic> {
         self.require_current(generation)?;
-        if self.status != EmbeddedRuntimeStatus::Mounted {
+        if !matches!(self.phase, EmbeddedRuntimePhase::Mounted { .. }) {
             return Err(EmbeddedRuntimeDiagnostic::PostUnmountCallback);
         }
         self.callback_count = self.callback_count.saturating_add(1);
@@ -257,13 +306,19 @@ mod tests {
     #[test]
     fn preflight_acceptance_and_runtime_mount_are_distinct() {
         let mut state = EmbeddedRuntimeState::default();
-        assert_eq!(state.status, EmbeddedRuntimeStatus::Unmounted);
+        assert_eq!(state.status(), EmbeddedRuntimeStatus::Unmounted);
+        assert_eq!(state.mount_key(), None);
+        assert_eq!(state.fixture_id(), None);
         state
             .begin_mount(true, MountGeneration::new(1), "host::dom", "chrome.shell")
             .unwrap();
-        assert_eq!(state.status, EmbeddedRuntimeStatus::Mounting);
+        assert_eq!(state.status(), EmbeddedRuntimeStatus::Mounting);
+        assert_eq!(state.mount_key(), Some("host::dom"));
+        assert_eq!(state.fixture_id(), Some("chrome.shell"));
         state.mounted(MountGeneration::new(1)).unwrap();
-        assert_eq!(state.status, EmbeddedRuntimeStatus::Mounted);
+        assert_eq!(state.status(), EmbeddedRuntimeStatus::Mounted);
+        assert_eq!(state.mount_key(), Some("host::dom"));
+        assert_eq!(state.diagnostic(), None);
     }
 
     #[test]
@@ -303,11 +358,13 @@ mod tests {
                 EmbeddedRuntimeDiagnostic::BackendFailure,
             )
             .unwrap();
-        assert_eq!(state.status, EmbeddedRuntimeStatus::Failed);
+        assert_eq!(state.status(), EmbeddedRuntimeStatus::Failed);
         assert_eq!(
-            state.diagnostic,
+            state.diagnostic(),
             Some(EmbeddedRuntimeDiagnostic::BackendFailure)
         );
+        assert_eq!(state.mount_key(), None);
+        assert_eq!(state.fixture_id(), None);
         state.unmount(MountGeneration::new(1)).unwrap();
         let cleaned = state.clone();
         state.unmount(MountGeneration::new(1)).unwrap();

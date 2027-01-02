@@ -5,6 +5,7 @@ const LOW_HIT_RATE_THRESHOLD: f64 = 0.5;
 const LOW_MEMORY_EFFICIENCY_THRESHOLD: f64 = 0.1;
 const COLD_RATIO_THRESHOLD: f64 = 0.5;
 const PERCENT_SCALE: f64 = 100.0;
+const MILLIS_PER_SECOND: u64 = 1_000;
 
 pub struct AccessTotals {
     pub hits: u64,
@@ -15,7 +16,7 @@ pub struct AccessTotals {
 ///
 /// All operations use `Relaxed` ordering — stats are advisory, not
 /// synchronization primitives.
-pub struct CacheStatistics {
+pub struct Statistics {
     pub total_hits: std::sync::atomic::AtomicU64,
     pub total_misses: std::sync::atomic::AtomicU64,
     pub total_evictions: std::sync::atomic::AtomicU64,
@@ -25,7 +26,7 @@ pub struct CacheStatistics {
     pub tier_demotions: std::sync::atomic::AtomicU64,
 }
 
-impl CacheStatistics {
+impl Statistics {
     pub fn new() -> Self {
         Self {
             total_hits: std::sync::atomic::AtomicU64::new(0),
@@ -40,7 +41,10 @@ impl CacheStatistics {
 
     pub fn record_hit(&self, time_saved: std::time::Duration) {
         self.total_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let millis = u64::try_from(time_saved.as_millis()).unwrap_or(u64::MAX);
+        let millis = time_saved
+            .as_secs()
+            .saturating_mul(MILLIS_PER_SECOND)
+            .saturating_add(u64::from(time_saved.subsec_millis()));
         self.time_saved_ms.fetch_add(millis, std::sync::atomic::Ordering::Relaxed);
     }
 
@@ -68,7 +72,7 @@ impl CacheStatistics {
     }
 }
 
-impl Default for CacheStatistics {
+impl Default for Statistics {
     fn default() -> Self {
         Self::new()
     }
@@ -76,7 +80,7 @@ impl Default for CacheStatistics {
 
 /// Immutable statistics snapshot.
 #[derive(Debug, Clone)]
-pub struct CacheStats {
+pub struct Stats {
     pub total_entries: u32,
     pub total_size: crate::ByteSize,
     pub max_size: crate::ByteSize,
@@ -90,7 +94,7 @@ pub struct CacheStats {
     pub memory_efficiency: f64,
 }
 
-impl std::fmt::Display for CacheStats {
+impl std::fmt::Display for Stats {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -104,9 +108,10 @@ impl std::fmt::Display for CacheStats {
     }
 }
 
-impl CacheStats {
+impl Stats {
     /// Suggest optimizations based on current stats.
     pub fn suggest_optimizations(&self) -> Vec<String> {
+        debug_assert!((0.0..=1.0).contains(&self.hit_rate), "hit rate must be normalized");
         let mut suggestions = Vec::with_capacity(SUGGESTION_CAPACITY);
 
         if self.hit_rate < LOW_HIT_RATE_THRESHOLD {
@@ -131,6 +136,7 @@ impl CacheStats {
             }
         }
 
+        debug_assert!(suggestions.len() <= SUGGESTION_CAPACITY, "suggestions bounded by capacity");
         suggestions
     }
 }
