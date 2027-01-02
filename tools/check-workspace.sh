@@ -108,27 +108,62 @@ require_command() {
   fi
 }
 
+mantle_profile_for_shell_path() {
+  local shell_path="$1"
+  case "$shell_path" in
+    */ratcore) printf '%s' "ratcore" ;;
+    */meteorite) printf '%s' "meteorite" ;;
+    *) printf '%s' "default" ;;
+  esac
+}
+
+use_mantle_devshell() {
+  [[ "${RATS_USE_NIX:-0}" != "1" ]] \
+    && command -v nu >/dev/null 2>&1 \
+    && [[ -f "$ROOT/tools/mantle_shell.nu" ]]
+}
+
 run_devshell_command() {
   local profile="$1"
   local scope="$2"
   local shell_path="$3"
   local workdir="$4"
   shift 4
-  require_command "$profile" "$scope" nix
+  if ! use_mantle_devshell; then
+    require_command "$profile" "$scope" nix
+  fi
   mkdir -p "$TARGET_ROOT" "$TMP_ROOT"
   local log_file
   log_file="$(mktemp "$TARGET_ROOT/devshell-output.XXXXXX.log")"
   local command_status
   set +e
-  (
-    cd "$workdir"
-    TMPDIR="$TMP_ROOT" nix develop "$shell_path" -c env \
-      CARGO_TARGET_DIR="$TARGET_ROOT" \
-      RUSTC_WRAPPER= \
-      RUSTC_WORKSPACE_WRAPPER= \
-      "$@"
-  ) 2>&1 | tee "$log_file"
-  command_status="${PIPESTATUS[0]}"
+  if use_mantle_devshell; then
+    local mantle_profile
+    mantle_profile="$(mantle_profile_for_shell_path "$shell_path")"
+    (
+      cd "$workdir"
+      TMPDIR="$TMP_ROOT" nu "$ROOT/tools/mantle_shell.nu" \
+        --repo-root "$ROOT" \
+        --profile "$mantle_profile" \
+        --exec env \
+        TMPDIR="$TMP_ROOT" \
+        CARGO_TARGET_DIR="$TARGET_ROOT" \
+        RUSTC_WRAPPER= \
+        RUSTC_WORKSPACE_WRAPPER= \
+        "$@"
+    ) 2>&1 | tee "$log_file"
+    command_status="${PIPESTATUS[0]}"
+  else
+    (
+      cd "$workdir"
+      TMPDIR="$TMP_ROOT" nix develop "$shell_path" -c env \
+        CARGO_TARGET_DIR="$TARGET_ROOT" \
+        RUSTC_WRAPPER= \
+        RUSTC_WORKSPACE_WRAPPER= \
+        "$@"
+    ) 2>&1 | tee "$log_file"
+    command_status="${PIPESTATUS[0]}"
+  fi
   set -e
   if [[ "$command_status" -ne 0 ]]; then
     echo "devshell command failed with status $command_status: $*" >&2
@@ -142,21 +177,41 @@ run_cargo() {
   local shell_path="$3"
   local workdir="$4"
   shift 4
-  require_command "$profile" "$scope" nix
+  if ! use_mantle_devshell; then
+    require_command "$profile" "$scope" nix
+  fi
   mkdir -p "$TARGET_ROOT" "$TMP_ROOT"
   local log_file
   log_file="$(mktemp "$TARGET_ROOT/cargo-output.XXXXXX.log")"
   local cargo_status
   set +e
-  (
-    cd "$workdir"
-    TMPDIR="$TMP_ROOT" nix develop "$shell_path" -c env \
-      CARGO_TARGET_DIR="$TARGET_ROOT" \
-      RUSTC_WRAPPER= \
-      RUSTC_WORKSPACE_WRAPPER= \
-      cargo "$@"
-  ) 2>&1 | tee "$log_file"
-  cargo_status="${PIPESTATUS[0]}"
+  if use_mantle_devshell; then
+    local mantle_profile
+    mantle_profile="$(mantle_profile_for_shell_path "$shell_path")"
+    (
+      cd "$workdir"
+      TMPDIR="$TMP_ROOT" nu "$ROOT/tools/mantle_shell.nu" \
+        --repo-root "$ROOT" \
+        --profile "$mantle_profile" \
+        --exec env \
+        TMPDIR="$TMP_ROOT" \
+        CARGO_TARGET_DIR="$TARGET_ROOT" \
+        RUSTC_WRAPPER= \
+        RUSTC_WORKSPACE_WRAPPER= \
+        cargo "$@"
+    ) 2>&1 | tee "$log_file"
+    cargo_status="${PIPESTATUS[0]}"
+  else
+    (
+      cd "$workdir"
+      TMPDIR="$TMP_ROOT" nix develop "$shell_path" -c env \
+        CARGO_TARGET_DIR="$TARGET_ROOT" \
+        RUSTC_WRAPPER= \
+        RUSTC_WORKSPACE_WRAPPER= \
+        cargo "$@"
+    ) 2>&1 | tee "$log_file"
+    cargo_status="${PIPESTATUS[0]}"
+  fi
   set -e
   if [[ "$cargo_status" -ne 0 ]]; then
     if grep -Eq "$CRITICAL_SECTION_SYMBOL_PATTERN" "$log_file"; then

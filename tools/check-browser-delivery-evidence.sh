@@ -5,6 +5,21 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 export LC_ALL=C
 
+if [[ "${MANTLE_DEVSHELL_ZERO_NIX:-0}" != "1" ]] \
+  && [[ "${RATS_USE_NIX:-0}" != "1" ]] \
+  && command -v nu >/dev/null 2>&1 \
+  && [[ -f "$ROOT/tools/mantle_shell.nu" ]]; then
+  exec nu "$ROOT/tools/mantle_shell.nu" \
+    --repo-root "$ROOT" \
+    --profile wasm \
+    --exec bash "$ROOT/tools/check-browser-delivery-evidence.sh" "$@"
+elif [[ "${RATS_USE_NIX:-0}" == "1" ]] \
+  && [[ "${RATS_BROWSER_DELIVERY_IN_NIX:-0}" != "1" ]] \
+  && command -v nix >/dev/null 2>&1; then
+  exec env RATS_BROWSER_DELIVERY_IN_NIX=1 \
+    nix develop "$ROOT/meteorite" -c bash "$ROOT/tools/check-browser-delivery-evidence.sh" "$@"
+fi
+
 for command_name in cargo rustc rustfmt trunk dx wasm-bindgen chromium firefox geckodriver gzip sha256sum jq rg awk sort find cmp git; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "browser delivery evidence requires $command_name" >&2
@@ -141,7 +156,7 @@ sanitize_meteorite() {
   "$SANITIZER" "$1" "$ROOT" "$HOME"
 }
 
-RUST_REMAP="--remap-path-prefix=$ROOT=. --remap-path-prefix=$HOME/.cargo=cargo --remap-path-prefix=/nix/store=nix-store --remap-path-prefix=/rustc=rustc --remap-path-prefix=/rust=rust"
+RUST_REMAP="--remap-path-prefix=$ROOT=. --remap-path-prefix=$HOME/.cargo=cargo --remap-path-prefix=/nix/store=nix-store --remap-path-prefix=/mantle/store=mantle-store --remap-path-prefix=/rustc=rustc --remap-path-prefix=/rust=rust"
 TOOL_BIN="$TARGET/tool-bin"
 mkdir -p "$TOOL_BIN"
 ln -sf "$ROOT/tools/wasm-opt-o0" "$TOOL_BIN/wasm-opt"

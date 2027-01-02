@@ -5,6 +5,21 @@ export LC_ALL=C
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
 cd "$ROOT"
 
+if [[ "${MANTLE_DEVSHELL_ZERO_NIX:-0}" != "1" ]] \
+  && [[ "${RATS_USE_NIX:-0}" != "1" ]] \
+  && command -v nu >/dev/null 2>&1 \
+  && [[ -f "$ROOT/tools/mantle_shell.nu" ]]; then
+  exec nu "$ROOT/tools/mantle_shell.nu" \
+    --repo-root "$ROOT" \
+    --profile default \
+    --exec bash "$ROOT/tools/check-relax-evaluation.sh" "$@"
+elif [[ "${RATS_USE_NIX:-0}" == "1" ]] \
+  && [[ "${RATS_RELAX_EVAL_IN_NIX:-0}" != "1" ]] \
+  && command -v nix >/dev/null 2>&1; then
+  exec env RATS_RELAX_EVAL_IN_NIX=1 \
+    nix develop "$ROOT/ratcore" -c bash "$ROOT/tools/check-relax-evaluation.sh" "$@"
+fi
+
 fail() { echo "relax evaluation: $*" >&2; exit 1; }
 
 decision="docs/generated/relax-evaluation/decision.txt"
@@ -112,7 +127,10 @@ if rg -n 'relax' --glob 'Cargo.toml' --glob 'Cargo.lock' --glob '*.nix' \
   Cargo.toml Cargo.lock flake.nix flake.lock ratcore subwayrat meteorite iced mobile; then
   fail "Relax entered the maintained build graph"
 fi
-if rg -n 'relax' .github tools --glob '*.yml' --glob '*.yaml' --glob '*.sh' --glob '*.nix' \
+if rg -n 'relax' mantle.ncl mantle.devshell.ncl lib/repo_manifest.ncl; then
+  fail "Relax entered the Mantle build graph"
+fi
+if rg -n 'relax' .github tools --glob '*.yml' --glob '*.yaml' --glob '*.sh' --glob '*.nix' --glob '*.nu' \
   | rg -v 'check-relax-evaluation|docs/generated/relax'; then
   fail "a release or CI workflow references Relax"
 fi
