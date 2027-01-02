@@ -102,7 +102,7 @@ mod tests {
         let active = old.bind(&agent).unwrap();
         std::thread::scope(|scope| {
             let (entered, waiting) = mpsc::sync_channel(0);
-            let (done, finished) = mpsc::channel();
+            let (done, finished) = mpsc::sync_channel(1);
             scope.spawn(move || {
                 entered.send(()).unwrap();
                 done.send(old.wait(Duration::from_secs(5))).unwrap();

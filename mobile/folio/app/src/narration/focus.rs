@@ -47,40 +47,69 @@ impl FocusChange {
     }
 }
 
+/// Active pause cause affecting audio-focus decisions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PauseReason {
+    /// Not paused by the user, loading, or focus loss.
+    None,
+    /// A user or sleep-timer pause is in effect.
+    User,
+    /// A pause arrived while a chapter was loading.
+    DuringLoading,
+    /// A media toggle paused narration while a chapter was loading.
+    MediaDuringLoading,
+    /// The current pause came from an earlier focus loss.
+    Focus,
+}
+
+/// Current audio-focus ownership state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FocusOwnership {
+    /// The process currently holds audio focus.
+    Held,
+    /// Audio focus was lost; carries whether a subsequent gain may resume.
+    Lost {
+        /// Whether a focus regain should resume playback.
+        resume_on_gain: bool,
+    },
+    /// Audio focus is neither held nor marked lost.
+    Unacquired,
+}
+
+impl FocusOwnership {
+    const fn is_held(self) -> bool {
+        matches!(self, Self::Held)
+    }
+
+    const fn resume_on_gain(self) -> bool {
+        matches!(
+            self,
+            Self::Lost {
+                resume_on_gain: true
+            }
+        )
+    }
+}
+
 /// Focus-relevant transport state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FocusContext {
     /// Published transport phase.
     pub phase: Phase,
-    /// A user or timer pause is in effect.
-    pub user_paused: bool,
-    /// A pause arrived while a chapter was loading.
-    pub paused_during_loading: bool,
-    /// A media toggle paused narration while a chapter was loading.
-    pub media_pause_during_loading: bool,
-    /// Focus was lost before this change.
-    pub focus_lost: bool,
-    /// A focus regain should resume.
-    pub resume_after_focus: bool,
-    /// The current pause came from focus loss.
-    pub paused_by_focus: bool,
-    /// The process currently holds audio focus.
-    pub focus_held: bool,
+    /// Active pause attribution, if any.
+    pub pause: PauseReason,
+    /// Current audio-focus ownership and resume flag.
+    pub focus: FocusOwnership,
 }
 
 impl FocusContext {
-    /// Creates a focus context with the platform-default flags cleared.
+    /// Creates a focus context with focus held and no active pause.
     #[must_use]
     pub const fn new(phase: Phase) -> Self {
         Self {
             phase,
-            user_paused: false,
-            paused_during_loading: false,
-            media_pause_during_loading: false,
-            focus_lost: false,
-            resume_after_focus: false,
-            paused_by_focus: false,
-            focus_held: true,
+            pause: PauseReason::None,
+            focus: FocusOwnership::Held,
         }
     }
 }
@@ -106,17 +135,20 @@ pub fn decide(context: FocusContext, change: FocusChange) -> FocusDecision {
     let mut decision = FocusDecision {
         pause: false,
         resume: false,
-        focus_held: context.focus_held,
-        resume_after_focus: context.resume_after_focus,
-        paused_by_focus: context.paused_by_focus,
+        focus_held: context.focus.is_held(),
+        resume_after_focus: context.focus.resume_on_gain(),
+        paused_by_focus: context.pause == PauseReason::Focus,
     };
     match change {
         FocusChange::TransientLoss | FocusChange::PermanentLoss => {
             let transient = change == FocusChange::TransientLoss;
             decision.focus_held = false;
             let pause = match context.phase {
-                Phase::Playing => !context.user_paused && !context.media_pause_during_loading,
-                Phase::Loading => !context.user_paused,
+                Phase::Playing => !matches!(
+                    context.pause,
+                    PauseReason::User | PauseReason::MediaDuringLoading
+                ),
+                Phase::Loading => context.pause != PauseReason::User,
                 Phase::Stopped | Phase::Paused => false,
             };
             if pause {
@@ -131,12 +163,14 @@ pub fn decide(context: FocusContext, change: FocusChange) -> FocusDecision {
         }
         FocusChange::Gain => {
             decision.focus_held = true;
-            decision.resume = context.focus_lost
-                && context.resume_after_focus
+            decision.resume = context.focus == FocusOwnership::Lost { resume_on_gain: true }
                 && context.phase == Phase::Paused
-                && !context.user_paused
-                && !context.paused_during_loading
-                && !context.media_pause_during_loading;
+                && !matches!(
+                    context.pause,
+                    PauseReason::User
+                        | PauseReason::DuringLoading
+                        | PauseReason::MediaDuringLoading
+                );
             decision.resume_after_focus = false;
             if decision.resume {
                 decision.paused_by_focus = false;
@@ -174,15 +208,30 @@ pub fn decide_json(input: &str) -> String {
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false)
     };
+    let pause = if flag("user_paused") {
+        PauseReason::User
+    } else if flag("media_pause_during_loading") {
+        PauseReason::MediaDuringLoading
+    } else if flag("paused_during_loading") {
+        PauseReason::DuringLoading
+    } else if flag("paused_by_focus") {
+        PauseReason::Focus
+    } else {
+        PauseReason::None
+    };
+    let focus = if flag("focus_lost") {
+        FocusOwnership::Lost {
+            resume_on_gain: flag("resume_after_focus"),
+        }
+    } else if flag("focus_held") {
+        FocusOwnership::Held
+    } else {
+        FocusOwnership::Unacquired
+    };
     let context = FocusContext {
         phase,
-        user_paused: flag("user_paused"),
-        paused_during_loading: flag("paused_during_loading"),
-        media_pause_during_loading: flag("media_pause_during_loading"),
-        focus_lost: flag("focus_lost"),
-        resume_after_focus: flag("resume_after_focus"),
-        paused_by_focus: flag("paused_by_focus"),
-        focus_held: flag("focus_held"),
+        pause,
+        focus,
     };
     let decision = decide(context, change);
     serde_json::json!({
@@ -202,17 +251,13 @@ fn error_json(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        FOCUS_GAIN, FOCUS_PERMANENT_LOSS, FOCUS_TRANSIENT_LOSS, FocusChange, FocusContext, decide,
-        decide_json,
+        FOCUS_GAIN, FOCUS_PERMANENT_LOSS, FOCUS_TRANSIENT_LOSS, FocusChange, FocusContext,
+        FocusOwnership, PauseReason, decide, decide_json,
     };
     use crate::narration::Phase;
 
     fn playing() -> FocusContext {
-        FocusContext {
-            phase: Phase::Playing,
-            focus_held: true,
-            ..FocusContext::new(Phase::Playing)
-        }
+        FocusContext::new(Phase::Playing)
     }
 
     #[test]
@@ -225,10 +270,10 @@ mod tests {
         assert!(decision.paused_by_focus);
         let paused = FocusContext {
             phase: Phase::Paused,
-            focus_lost: true,
-            resume_after_focus: true,
-            paused_by_focus: true,
-            ..FocusContext::new(Phase::Paused)
+            pause: PauseReason::Focus,
+            focus: FocusOwnership::Lost {
+                resume_on_gain: true,
+            },
         };
         let gain = decide(paused, FocusChange::Gain);
         assert!(gain.resume);
@@ -241,10 +286,10 @@ mod tests {
     fn transient_loss_while_user_paused_never_resumes() {
         let paused = FocusContext {
             phase: Phase::Paused,
-            user_paused: true,
-            focus_lost: true,
-            resume_after_focus: true,
-            ..FocusContext::new(Phase::Paused)
+            pause: PauseReason::User,
+            focus: FocusOwnership::Lost {
+                resume_on_gain: true,
+            },
         };
         let decision = decide(paused, FocusChange::Gain);
         assert!(!decision.resume);
@@ -258,11 +303,10 @@ mod tests {
         // A user Pause clears `resume_after_focus` before the gain arrives.
         let paused = FocusContext {
             phase: Phase::Paused,
-            user_paused: true,
-            focus_lost: true,
-            resume_after_focus: false,
-            paused_by_focus: false,
-            ..FocusContext::new(Phase::Paused)
+            pause: PauseReason::User,
+            focus: FocusOwnership::Lost {
+                resume_on_gain: false,
+            },
         };
         let gain = decide(paused, FocusChange::Gain);
         assert!(!gain.resume);
@@ -276,9 +320,10 @@ mod tests {
         assert!(!loss.resume_after_focus);
         let paused = FocusContext {
             phase: Phase::Paused,
-            focus_lost: true,
-            resume_after_focus: false,
-            ..FocusContext::new(Phase::Paused)
+            pause: PauseReason::None,
+            focus: FocusOwnership::Lost {
+                resume_on_gain: false,
+            },
         };
         assert!(!decide(paused, FocusChange::Gain).resume);
     }
