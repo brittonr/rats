@@ -9,9 +9,12 @@ use jni::JavaVM;
 use jni::objects::{JObject, JString, JValue};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+#[cfg(any(target_os = "android", test))]
+use std::path::PathBuf;
+#[cfg(any(target_os = "android", test))]
+use std::sync::{Arc, Mutex, mpsc};
 #[cfg(target_os = "android")]
-#[cfg(target_os = "android")]
-use std::sync::{Mutex, OnceLock};
+use std::sync::LazyLock;
 #[cfg(target_os = "android")]
 use winit::platform::android::activity::AndroidApp;
 
@@ -27,19 +30,188 @@ use folio_engine::sync::{
 };
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
+#[cfg(any(target_os = "android", test))]
+use ratcore::task_slots::TaskGeneration;
+
+#[cfg(any(target_os = "android", test))]
+#[derive(Default)]
+struct SyncMailboxInner {
+    pending_report: Option<(TaskGeneration, SyncReport)>,
+    folder_chosen: Option<(String, String)>,
+    #[cfg(target_os = "android")]
+    android_app: Option<AndroidApp>,
+}
+
+/// Consolidated latest-wins mailbox for background catalog/folder sync results
+/// and Android folder-picker replies.
+#[cfg(any(target_os = "android", test))]
+pub(crate) struct SyncMailbox {
+    inner: Mutex<SyncMailboxInner>,
+}
+
+#[cfg(any(target_os = "android", test))]
+impl SyncMailbox {
+    pub(crate) const fn new() -> Self {
+        Self {
+            inner: Mutex::new(SyncMailboxInner {
+                pending_report: None,
+                folder_chosen: None,
+                #[cfg(target_os = "android")]
+                android_app: None,
+            }),
+        }
+    }
+
+    pub(crate) fn queue_folder_chosen(&self, tree: String, name: String) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.folder_chosen = Some((tree, name));
+    }
+
+    pub(crate) fn take_folder_chosen(&self) -> Option<(String, String)> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .folder_chosen
+            .take()
+    }
+
+    /// Publishes a sync report using latest-wins monotonic generation semantics
+    /// so an older worker pass can never clobber a newer completed report.
+    pub(crate) fn publish_report(&self, generation: TaskGeneration, report: SyncReport) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let newer = guard
+            .pending_report
+            .as_ref()
+            .is_none_or(|(existing, _)| generation.get() >= existing.get());
+        if newer {
+            guard.pending_report = Some((generation, report));
+        }
+    }
+
+    pub(crate) fn take_report(&self) -> Option<(TaskGeneration, SyncReport)> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .pending_report
+            .take()
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn set_android_app(&self, app: AndroidApp) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.android_app.is_none() {
+            guard.android_app = Some(app);
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn android_app(&self) -> Option<AndroidApp> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .android_app
+            .clone()
+    }
+}
+
+/// One queued background sync job.
+#[cfg(any(target_os = "android", test))]
+pub(crate) struct SyncJob {
+    pub root: PathBuf,
+    pub source: SyncFolder,
+    pub confirmed: bool,
+    pub generation: TaskGeneration,
+}
+
+/// Single-worker bounded latest-wins actor for background sync passes.
+///
+/// Replaces unbounded `std::thread::spawn` calls with strictly bounded
+/// concurrency (at most one sync pass runs at a time) while coalescing rapid
+/// sync requests onto the latest queued job.
+#[cfg(any(target_os = "android", test))]
+pub(crate) struct SyncSourceActor {
+    latest_job: Arc<Mutex<Option<SyncJob>>>,
+    signal: mpsc::SyncSender<()>,
+}
+
+#[cfg(any(target_os = "android", test))]
+impl SyncSourceActor {
+    pub(crate) fn spawn_with_runner<F>(name: &str, mut runner: F) -> Self
+    where
+        F: FnMut(SyncJob) + Send + 'static,
+    {
+        let latest_job: Arc<Mutex<Option<SyncJob>>> = Arc::new(Mutex::new(None));
+        let worker_job = latest_job.clone();
+        let (signal, rx) = mpsc::sync_channel::<()>(1);
+        if let Err(error) = std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                while rx.recv().is_ok() {
+                    loop {
+                        let next = worker_job
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .take();
+                        let Some(job) = next else { break };
+                        runner(job);
+                    }
+                }
+            })
+        {
+            log::warn!("Could not start sync source actor: {error}");
+        }
+        Self { latest_job, signal }
+    }
+
+    pub(crate) fn submit(&self, job: SyncJob) {
+        *self
+            .latest_job
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(job);
+        let _ = self.signal.try_send(());
+    }
+}
 
 #[cfg(target_os = "android")]
-static PENDING: Mutex<Option<(ratcore::task_slots::TaskGeneration, SyncReport)>> =
-    Mutex::new(None);
+static MAILBOX: SyncMailbox = SyncMailbox::new();
+
 #[cfg(target_os = "android")]
-static ANDROID_APP: OnceLock<AndroidApp> = OnceLock::new();
-#[cfg(target_os = "android")]
-static FOLDER_CHOSEN: Mutex<Option<(String, String)>> = Mutex::new(None);
+static SYNC_ACTOR: LazyLock<SyncSourceActor> = LazyLock::new(|| {
+    SyncSourceActor::spawn_with_runner("folio-sync-source", |job| {
+        // Dispatch by transport: older builds also used Folder as the initial
+        // kind for HTTP catalog records that had not been probed yet.
+        let report = if job.source.tree.starts_with("content://") {
+            match MAILBOX.android_app() {
+                Some(app) => sync_folder(&job.root, job.source, app, job.confirmed),
+                None => SyncReport {
+                    source: Some(job.source),
+                    entries: Vec::new(),
+                    fetched: 0,
+                    error: Some("Android folder bridge is unavailable".into()),
+                    confirmation: None,
+                },
+            }
+        } else {
+            sync_catalog(&job.root, job.source, job.confirmed)
+        };
+        log::debug!("sync: background done error={:?}", report.error);
+        MAILBOX.publish_report(job.generation, report);
+        crate::android::wake_reader();
+    })
+});
+
 #[cfg(target_os = "android")]
 pub fn queue_folder_chosen(tree: String, name: String) {
-    if let Ok(mut slot) = FOLDER_CHOSEN.lock() {
-        *slot = Some((tree, name));
-    }
+    MAILBOX.queue_folder_chosen(tree, name);
 }
 
 #[derive(Debug, Clone)]
@@ -269,15 +441,15 @@ fn pending_books(snapshot: &Library) -> Result<(Vec<Entry>, Vec<String>), String
 
 #[cfg(target_os = "android")]
 pub fn set_android_app(app: AndroidApp) {
-    let _ = ANDROID_APP.set(app);
+    MAILBOX.set_android_app(app);
 }
 
 #[cfg(target_os = "android")]
 pub fn take_folder_chosen() -> Option<(String, String)> {
-    FOLDER_CHOSEN.lock().ok().and_then(|mut slot| slot.take())
+    MAILBOX.take_folder_chosen()
 }
 
-/// Runs sync independently of Iced's executor and wakes the reader on completion.
+/// Runs sync on the bounded latest-wins background actor and wakes the reader on completion.
 #[cfg(target_os = "android")]
 pub fn start_background(
     root: std::path::PathBuf,
@@ -286,28 +458,11 @@ pub fn start_background(
     generation: ratcore::task_slots::TaskGeneration,
 ) {
     log::debug!("sync: background start");
-    std::thread::spawn(move || {
-        // Dispatch by transport: older builds also used Folder as the initial
-        // kind for HTTP catalog records that had not been probed yet.
-        let report = if source.tree.starts_with("content://") {
-            match ANDROID_APP.get() {
-                Some(app) => sync_folder(&root, source, app.clone(), confirmed),
-                None => SyncReport {
-                    source: Some(source),
-                    entries: Vec::new(),
-                    fetched: 0,
-                    error: Some("Android folder bridge is unavailable".into()),
-                    confirmation: None,
-                },
-            }
-        } else {
-            sync_catalog(&root, source, confirmed)
-        };
-        log::debug!("sync: background done error={:?}", report.error);
-        if let Ok(mut slot) = PENDING.lock() {
-            *slot = Some((generation, report));
-        }
-        crate::android::wake_reader();
+    SYNC_ACTOR.submit(SyncJob {
+        root,
+        source,
+        confirmed,
+        generation,
     });
 }
 
@@ -514,7 +669,7 @@ fn sync_folder(
 
 #[cfg(target_os = "android")]
 pub fn take_report() -> Option<(ratcore::task_slots::TaskGeneration, SyncReport)> {
-    PENDING.lock().ok().and_then(|mut slot| slot.take())
+    MAILBOX.take_report()
 }
 
 /// Synchronizes one Bookshelf or calibre catalog into the library. Fetches,
@@ -1040,12 +1195,12 @@ fn resolve(base: &str, href: &str) -> String {
     if href.contains("://") {
         return href.to_string();
     }
-    if href.starts_with('/') {
-        if let Some(scheme) = base.find("://") {
-            let rest = &base[scheme + 3..];
-            let host_end = rest.find('/').unwrap_or(rest.len());
-            return format!("{}{}", &base[..scheme + 3 + host_end], href);
-        }
+    if href.starts_with('/')
+        && let Some(scheme) = base.find("://")
+    {
+        let rest = &base[scheme + 3..];
+        let host_end = rest.find('/').unwrap_or(rest.len());
+        return format!("{}{}", &base[..scheme + 3 + host_end], href);
     }
     let base = base.split(['?', '#']).next().unwrap_or(base);
     let dir = base.rsplit_once('/').map_or(base, |(dir, _)| dir);
@@ -1513,5 +1668,115 @@ mod tests {
         assert_eq!(entry.locator.unwrap().spine, 0);
         let _ = std::fs::remove_dir_all(root);
         let _ = std::fs::remove_dir_all(sample_root);
+    }
+
+    #[test]
+    fn sync_mailbox_preserves_latest_wins_generation_and_folder_slots() {
+        use ratcore::task_slots::GenerationSlot;
+
+        let mailbox = SyncMailbox::new();
+        let mut slot = GenerationSlot::default();
+        let gen1 = slot.issue();
+        let gen2 = slot.issue();
+
+        let report = |fetched: usize| SyncReport {
+            source: None,
+            entries: Vec::new(),
+            fetched,
+            error: None,
+            confirmation: None,
+        };
+
+        mailbox.publish_report(gen2, report(2));
+        // A stale report arriving out of order must not overwrite the newer report.
+        mailbox.publish_report(gen1, report(1));
+        let (received_gen, received_report) = mailbox.take_report().expect("report present");
+        assert_eq!(received_gen, gen2);
+        assert_eq!(received_report.fetched, 2);
+        assert!(mailbox.take_report().is_none());
+
+        mailbox.queue_folder_chosen("content://old".into(), "Old".into());
+        mailbox.queue_folder_chosen("content://new".into(), "New".into());
+        assert_eq!(
+            mailbox.take_folder_chosen(),
+            Some(("content://new".into(), "New".into()))
+        );
+        assert!(mailbox.take_folder_chosen().is_none());
+    }
+
+    #[test]
+    fn sync_source_actor_bounds_concurrency_and_coalesces_to_latest_job() {
+        use ratcore::task_slots::GenerationSlot;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+        let active = Arc::new(AtomicUsize::new(0));
+        let max_active = Arc::new(AtomicUsize::new(0));
+        let active_worker = active.clone();
+        let max_active_worker = max_active.clone();
+
+        let actor = SyncSourceActor::spawn_with_runner("folio-sync-test", move |job| {
+            let now = active_worker.fetch_add(1, Ordering::SeqCst) + 1;
+            max_active_worker.fetch_max(now, Ordering::SeqCst);
+            if job.source.name == "first" {
+                let _ = started_tx.send(());
+                let _ = release_rx.recv_timeout(Duration::from_secs(2));
+            }
+            let _ = done_tx.send((
+                job.generation.get(),
+                job.source.name,
+                job.root,
+                job.confirmed,
+            ));
+            active_worker.fetch_sub(1, Ordering::SeqCst);
+        });
+
+        let mut slot = GenerationSlot::default();
+        let job = |name: &str, generation: TaskGeneration, confirmed: bool| SyncJob {
+            root: PathBuf::from("/tmp/sync-actor-test"),
+            source: SyncFolder {
+                name: name.into(),
+                ..SyncFolder::default()
+            },
+            confirmed,
+            generation,
+        };
+
+        let g1 = slot.issue();
+        actor.submit(job("first", g1, false));
+        started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+
+        // Submit multiple jobs while `first` is running: middle ones coalesce into `latest`.
+        let g2 = slot.issue();
+        let g3 = slot.issue();
+        let g4 = slot.issue();
+        actor.submit(job("middle-1", g2, false));
+        actor.submit(job("middle-2", g3, false));
+        actor.submit(job("latest", g4, true));
+        release_tx.send(()).unwrap();
+
+        assert_eq!(
+            done_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            (
+                g1.get(),
+                "first".into(),
+                PathBuf::from("/tmp/sync-actor-test"),
+                false
+            )
+        );
+        assert_eq!(
+            done_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            (
+                g4.get(),
+                "latest".into(),
+                PathBuf::from("/tmp/sync-actor-test"),
+                true
+            )
+        );
+        assert!(done_rx.recv_timeout(Duration::from_millis(80)).is_err());
+        assert_eq!(max_active.load(Ordering::SeqCst), 1);
     }
 }

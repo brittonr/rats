@@ -14,7 +14,6 @@ const FIRST_YEAR: i32 = 1;
 const LAST_YEAR: i32 = 9_999;
 const FIRST_MONTH: u32 = 1;
 const SECOND_MONTH: u32 = 2;
-const LAST_MONTH: u32 = 12;
 const LAST_MONTH_INDEX: usize = 12;
 const DAYS_IN_LONG_MONTH: u32 = 31;
 const DAYS_IN_SHORT_MONTH: u32 = 30;
@@ -69,14 +68,129 @@ impl std::fmt::Display for CalendarDateError {
 
 impl std::error::Error for CalendarDateError {}
 
-fn month_index(month: u32) -> Option<usize> {
-    month
-        .checked_sub(FIRST_MONTH)
-        .and_then(|zero_based| usize::try_from(zero_based).ok())
-        .filter(|&index| index < LAST_MONTH_INDEX)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u32)]
+enum CalendarMonth {
+    January = 1,
+    February = 2,
+    March = 3,
+    April = 4,
+    May = 5,
+    June = 6,
+    July = 7,
+    August = 8,
+    September = 9,
+    October = 10,
+    November = 11,
+    December = 12,
 }
 
-fn is_leap_year(year: i32) -> bool {
+impl CalendarMonth {
+    const ALL: [Self; LAST_MONTH_INDEX] = [
+        Self::January,
+        Self::February,
+        Self::March,
+        Self::April,
+        Self::May,
+        Self::June,
+        Self::July,
+        Self::August,
+        Self::September,
+        Self::October,
+        Self::November,
+        Self::December,
+    ];
+
+    const fn from_u32(month: u32) -> Option<Self> {
+        match month {
+            1 => Some(Self::January),
+            2 => Some(Self::February),
+            3 => Some(Self::March),
+            4 => Some(Self::April),
+            5 => Some(Self::May),
+            6 => Some(Self::June),
+            7 => Some(Self::July),
+            8 => Some(Self::August),
+            9 => Some(Self::September),
+            10 => Some(Self::October),
+            11 => Some(Self::November),
+            12 => Some(Self::December),
+            _ => None,
+        }
+    }
+
+    const fn as_u32(self) -> u32 {
+        self as u32
+    }
+
+    const fn index(self) -> usize {
+        match self {
+            Self::January => 0,
+            Self::February => 1,
+            Self::March => 2,
+            Self::April => 3,
+            Self::May => 4,
+            Self::June => 5,
+            Self::July => 6,
+            Self::August => 7,
+            Self::September => 8,
+            Self::October => 9,
+            Self::November => 10,
+            Self::December => 11,
+        }
+    }
+
+    const fn days_in_year(self, year: i32) -> u32 {
+        match self {
+            Self::January
+            | Self::March
+            | Self::May
+            | Self::July
+            | Self::August
+            | Self::October
+            | Self::December => DAYS_IN_LONG_MONTH,
+            Self::February if is_leap_year(year) => DAYS_IN_FEBRUARY_LEAP,
+            Self::February => DAYS_IN_FEBRUARY_COMMON,
+            Self::April | Self::June | Self::September | Self::November => DAYS_IN_SHORT_MONTH,
+        }
+    }
+
+    const fn next(self) -> Option<Self> {
+        match self {
+            Self::January => Some(Self::February),
+            Self::February => Some(Self::March),
+            Self::March => Some(Self::April),
+            Self::April => Some(Self::May),
+            Self::May => Some(Self::June),
+            Self::June => Some(Self::July),
+            Self::July => Some(Self::August),
+            Self::August => Some(Self::September),
+            Self::September => Some(Self::October),
+            Self::October => Some(Self::November),
+            Self::November => Some(Self::December),
+            Self::December => None,
+        }
+    }
+
+    const fn prev(self) -> Option<Self> {
+        match self {
+            Self::January => None,
+            Self::February => Some(Self::January),
+            Self::March => Some(Self::February),
+            Self::April => Some(Self::March),
+            Self::May => Some(Self::April),
+            Self::June => Some(Self::May),
+            Self::July => Some(Self::June),
+            Self::August => Some(Self::July),
+            Self::September => Some(Self::August),
+            Self::October => Some(Self::September),
+            Self::November => Some(Self::October),
+            Self::December => Some(Self::November),
+        }
+    }
+}
+
+const fn is_leap_year(year: i32) -> bool {
     year % LEAP_YEAR_DIVISOR == 0 && (year % CENTURY_DIVISOR != 0 || year % GREGORIAN_DIVISOR == 0)
 }
 
@@ -87,59 +201,63 @@ const fn days_before_year(year: i32) -> i32 {
         + previous_year / GREGORIAN_DIVISOR
 }
 
-fn days_in_month(year: i32, month: u32) -> Option<u32> {
-    match month {
-        FIRST_MONTH | 3 | 5 | 7 | 8 | 10 | LAST_MONTH => Some(DAYS_IN_LONG_MONTH),
-        SECOND_MONTH if is_leap_year(year) => Some(DAYS_IN_FEBRUARY_LEAP),
-        SECOND_MONTH => Some(DAYS_IN_FEBRUARY_COMMON),
-        4 | 6 | 9 | 11 => Some(DAYS_IN_SHORT_MONTH),
-        _ => None,
-    }
-}
-
 /// Valid Gregorian date with no timezone or time-of-day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]
 pub struct CalDate {
     year: i32,
-    month: u32,
+    month: CalendarMonth,
     day: u32,
 }
 
 impl CalDate {
     fn ordinal(self) -> i32 {
-        let index = month_index(self.month).expect("validated month has an index");
+        let day_offset = i32::try_from(self.day.saturating_sub(1)).unwrap_or(0);
         days_before_year(self.year)
-            + DAYS_BEFORE_MONTH[index]
-            + i32::try_from(self.day - 1).expect("validated day fits i32")
-            + i32::from(self.month > SECOND_MONTH && is_leap_year(self.year))
+            .saturating_add(DAYS_BEFORE_MONTH[self.month.index()])
+            .saturating_add(day_offset)
+            .saturating_add(i32::from(
+                self.month.as_u32() > SECOND_MONTH && is_leap_year(self.year),
+            ))
     }
 
     fn from_ordinal(ordinal: i32) -> Self {
+        let clamped_ordinal = ordinal.clamp(0, LAST_DATE_ORDINAL);
         let mut lower_year = FIRST_YEAR;
-        let mut upper_year = LAST_YEAR + 1;
-        while lower_year + 1 < upper_year {
+        let mut upper_year = LAST_YEAR.saturating_add(1);
+        while lower_year.saturating_add(1) < upper_year {
             let middle_year = i32::midpoint(lower_year, upper_year);
-            if days_before_year(middle_year) <= ordinal {
+            if days_before_year(middle_year) <= clamped_ordinal {
                 lower_year = middle_year;
             } else {
                 upper_year = middle_year;
             }
         }
 
-        let mut remaining = ordinal - days_before_year(lower_year);
-        for month in FIRST_MONTH..=LAST_MONTH {
-            let length = days_in_month(lower_year, month).expect("month is valid");
-            if remaining < i32::try_from(length).expect("month length fits i32") {
+        let mut remaining = clamped_ordinal.saturating_sub(days_before_year(lower_year));
+        for &month in &CalendarMonth::ALL[..LAST_MONTH_INDEX - 1] {
+            let length = i32::try_from(month.days_in_year(lower_year)).unwrap_or(0);
+            if remaining < length {
+                let day = u32::try_from(remaining.max(0))
+                    .unwrap_or(0)
+                    .saturating_add(1);
                 return Self {
                     year: lower_year,
                     month,
-                    day: u32::try_from(remaining).expect("day is nonnegative") + 1,
+                    day,
                 };
             }
-            remaining -= i32::try_from(length).expect("month length fits i32");
+            remaining = remaining.saturating_sub(length);
         }
-        unreachable!("bounded ordinal lies within a supported year")
+        let december_day = u32::try_from(remaining.max(0))
+            .unwrap_or(0)
+            .saturating_add(1)
+            .min(DAYS_IN_LONG_MONTH);
+        Self {
+            year: lower_year,
+            month: CalendarMonth::December,
+            day: december_day,
+        }
     }
 
     /// Validates Gregorian date components.
@@ -147,13 +265,18 @@ impl CalDate {
         if !(FIRST_YEAR..=LAST_YEAR).contains(&year) {
             return Err(CalendarDateError::InvalidYear);
         }
-        let Some(month_days) = days_in_month(year, month) else {
+        let Some(valid_month) = CalendarMonth::from_u32(month) else {
             return Err(CalendarDateError::InvalidMonth);
         };
+        let month_days = valid_month.days_in_year(year);
         if day == 0 || day > month_days {
             return Err(CalendarDateError::InvalidDay);
         }
-        Ok(Self { year, month, day })
+        Ok(Self {
+            year,
+            month: valid_month,
+            day,
+        })
     }
 
     /// Parses canonical `YYYY-MM-DD` text.
@@ -170,7 +293,7 @@ impl CalDate {
     /// Calendar month in `1..=12`.
     #[must_use]
     pub const fn month(self) -> u32 {
-        self.month
+        self.month.as_u32()
     }
 
     /// Day within the selected month.
@@ -182,47 +305,45 @@ impl CalDate {
     /// Returns the day of week using `0 = Monday` through `6 = Sunday`.
     #[must_use]
     pub fn weekday(self) -> u32 {
-        let month_index = month_index(self.month).expect("validated month has an index");
-        let day = i32::try_from(self.day).expect("validated day fits i32");
+        let day = i32::try_from(self.day).unwrap_or(1);
         let mut adjusted_year = self.year;
-        if self.month < 3 {
-            adjusted_year -= 1;
+        if self.month.as_u32() < 3 {
+            adjusted_year = adjusted_year.saturating_sub(1);
         }
         let weekday = (adjusted_year + adjusted_year / LEAP_YEAR_DIVISOR
             - adjusted_year / CENTURY_DIVISOR
             + adjusted_year / GREGORIAN_DIVISOR
-            + MONTH_OFFSETS[month_index]
+            + MONTH_OFFSETS[self.month.index()]
             + day)
             % DAYS_PER_WEEK;
-        u32::try_from((weekday + WEEKDAY_MONDAY_OFFSET) % DAYS_PER_WEEK)
-            .expect("weekday is nonnegative")
+        u32::try_from((weekday + WEEKDAY_MONDAY_OFFSET) % DAYS_PER_WEEK).unwrap_or(0)
     }
 
     /// Returns the number of days in the current month.
     #[must_use]
     pub fn days_in_month(self) -> u32 {
-        days_in_month(self.year, self.month).expect("validated date has a valid month")
+        self.month.days_in_year(self.year)
     }
 
     /// Returns the next calendar day, saturating at `9999-12-31`.
     pub fn next_day(self) -> Self {
         if self.day < self.days_in_month() {
             return Self {
-                day: self.day + 1,
+                day: self.day.saturating_add(1),
                 ..self
             };
         }
-        if self.month < LAST_MONTH {
+        if let Some(next_month) = self.month.next() {
             return Self {
-                month: self.month + 1,
+                month: next_month,
                 day: FIRST_MONTH,
                 ..self
             };
         }
         if self.year < LAST_YEAR {
             return Self {
-                year: self.year + 1,
-                month: FIRST_MONTH,
+                year: self.year.saturating_add(1),
+                month: CalendarMonth::January,
                 day: FIRST_MONTH,
             };
         }
@@ -233,22 +354,21 @@ impl CalDate {
     pub fn prev_day(self) -> Self {
         if self.day > FIRST_MONTH {
             return Self {
-                day: self.day - 1,
+                day: self.day.saturating_sub(1),
                 ..self
             };
         }
-        if self.month > FIRST_MONTH {
-            let month = self.month - 1;
+        if let Some(prev_month) = self.month.prev() {
             return Self {
-                month,
-                day: days_in_month(self.year, month).expect("previous month is valid"),
+                month: prev_month,
+                day: prev_month.days_in_year(self.year),
                 ..self
             };
         }
         if self.year > FIRST_YEAR {
             return Self {
-                year: self.year - 1,
-                month: LAST_MONTH,
+                year: self.year.saturating_sub(1),
+                month: CalendarMonth::December,
                 day: DAYS_IN_LONG_MONTH,
             };
         }
@@ -268,17 +388,20 @@ impl CalDate {
         if n == 0 {
             return self;
         }
-        let day = i64::from(self.day) + i64::from(n);
-        if (1..=i64::from(self.days_in_month())).contains(&day) {
+        let day = i64::from(self.day).saturating_add(i64::from(n));
+        if (1..=i64::from(self.days_in_month())).contains(&day)
+            && let Ok(valid_day) = u32::try_from(day)
+        {
             return Self {
-                day: u32::try_from(day).expect("day fits current month"),
+                day: valid_day,
                 ..self
             };
         }
 
-        let ordinal =
-            (i64::from(self.ordinal()) + i64::from(n)).clamp(0, i64::from(LAST_DATE_ORDINAL));
-        Self::from_ordinal(i32::try_from(ordinal).expect("ordinal is within supported years"))
+        let ordinal = i64::from(self.ordinal())
+            .saturating_add(i64::from(n))
+            .clamp(0, i64::from(LAST_DATE_ORDINAL));
+        Self::from_ordinal(i32::try_from(ordinal).unwrap_or(LAST_DATE_ORDINAL))
     }
 
     /// Returns the first day of this date's month.
@@ -288,64 +411,58 @@ impl CalDate {
 
     /// Returns Monday of the week containing this date.
     pub fn week_start(self) -> Self {
-        self.add_days(-i32::try_from(self.weekday()).expect("weekday fits i32"))
+        let offset = i32::try_from(self.weekday()).unwrap_or(0);
+        self.add_days(-offset)
     }
 
     /// Returns the abbreviated weekday name.
     #[must_use]
     pub fn weekday_name(self) -> &'static str {
         const NAMES: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-        NAMES[usize::try_from(self.weekday()).expect("weekday fits usize")]
+        let index = usize::try_from(self.weekday()).unwrap_or(0);
+        NAMES.get(index).copied().unwrap_or(NAMES[0])
     }
 
     /// Returns the same day in the next month, clamped to the month length.
     pub fn next_month(self) -> Self {
-        if self.year == LAST_YEAR && self.month == LAST_MONTH {
-            return self;
-        }
-        let (year, month) = if self.month == LAST_MONTH {
-            (self.year + 1, FIRST_MONTH)
-        } else {
-            (self.year, self.month + 1)
+        let (year, month) = match self.month.next() {
+            Some(next_month) => (self.year, next_month),
+            None if self.year < LAST_YEAR => (self.year.saturating_add(1), CalendarMonth::January),
+            None => return self,
         };
         Self {
             year,
             month,
-            day: self
-                .day
-                .min(days_in_month(year, month).expect("next month is valid")),
+            day: self.day.min(month.days_in_year(year)),
         }
     }
 
     /// Returns the same day in the previous month, clamped to the month length.
     pub fn prev_month(self) -> Self {
-        if self.year == FIRST_YEAR && self.month == FIRST_MONTH {
-            return self;
-        }
-        let (year, month) = if self.month == FIRST_MONTH {
-            (self.year - 1, LAST_MONTH)
-        } else {
-            (self.year, self.month - 1)
+        let (year, month) = match self.month.prev() {
+            Some(prev_month) => (self.year, prev_month),
+            None if self.year > FIRST_YEAR => {
+                (self.year.saturating_sub(1), CalendarMonth::December)
+            }
+            None => return self,
         };
         Self {
             year,
             month,
-            day: self
-                .day
-                .min(days_in_month(year, month).expect("previous month is valid")),
+            day: self.day.min(month.days_in_year(year)),
         }
     }
 
     /// Returns the full month name, such as `"January"`.
     #[must_use]
     pub fn month_name(self) -> &'static str {
-        MONTH_NAMES[month_index(self.month).expect("validated month has an index")]
+        MONTH_NAMES[self.month.index()]
     }
 
     /// Returns the abbreviated month name, such as `"Jan"`.
     #[must_use]
     pub fn month_name_short(self) -> &'static str {
-        MONTH_NAMES_SHORT[month_index(self.month).expect("validated month has an index")]
+        MONTH_NAMES_SHORT[self.month.index()]
     }
 
     /// Formats the date as canonical `YYYY-MM-DD`.
@@ -384,7 +501,9 @@ impl std::fmt::Display for CalDate {
         write!(
             formatter,
             "{:04}-{:02}-{:02}",
-            self.year, self.month, self.day
+            self.year,
+            self.month.as_u32(),
+            self.day
         )
     }
 }

@@ -124,7 +124,7 @@ impl ImageGeometry {
         if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
             return Err(ProjectionError::GeometryTooLarge);
         }
-        let pixels = u64::from(width) * u64::from(height);
+        let pixels = u64::from(width).saturating_mul(u64::from(height));
         if pixels > MAX_IMAGE_PIXELS {
             return Err(ProjectionError::GeometryTooLarge);
         }
@@ -146,7 +146,7 @@ impl ImageGeometry {
     /// Total pixel count.
     #[must_use]
     pub fn pixels(self) -> u64 {
-        u64::from(self.width) * u64::from(self.height)
+        u64::from(self.width).saturating_mul(u64::from(self.height))
     }
 
     /// Validates a rectangle against this geometry.
@@ -200,19 +200,19 @@ impl RegionRect {
     /// Right edge, exclusive.
     #[must_use]
     pub const fn right(self) -> u32 {
-        self.x + self.width
+        self.x.saturating_add(self.width)
     }
 
     /// Bottom edge, exclusive.
     #[must_use]
     pub const fn bottom(self) -> u32 {
-        self.y + self.height
+        self.y.saturating_add(self.height)
     }
 
     /// Area in pixels.
     #[must_use]
     pub fn area(self) -> u64 {
-        u64::from(self.width) * u64::from(self.height)
+        u64::from(self.width).saturating_mul(u64::from(self.height))
     }
 }
 
@@ -805,6 +805,45 @@ impl RenderProgressProjection {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StreamSyncState {
+    Continuous(ConnectionState),
+    RetentionGapLatched,
+}
+
+impl StreamSyncState {
+    const fn is_resnapshot_latched(self) -> bool {
+        matches!(self, Self::RetentionGapLatched)
+    }
+
+    const fn effective_connection(self) -> ConnectionState {
+        match self {
+            Self::Continuous(connection) => connection,
+            Self::RetentionGapLatched => ConnectionState::ResnapshotRequired,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CompletionObservation {
+    Pending,
+    Authoritative,
+}
+
+impl CompletionObservation {
+    const fn from_flag(observed: bool) -> Self {
+        if observed {
+            Self::Authoritative
+        } else {
+            Self::Pending
+        }
+    }
+
+    const fn is_observed(self) -> bool {
+        matches!(self, Self::Authoritative)
+    }
+}
+
 /// Folded render state.
 #[derive(Debug, Clone)]
 pub struct RenderProgress {
@@ -816,9 +855,8 @@ pub struct RenderProgress {
     watermark: u64,
     regions: BTreeMap<RegionId, RegionUpdate>,
     phase: RenderPhase,
-    connection: ConnectionState,
-    completion_observed: bool,
-    resnapshot_required: bool,
+    stream_sync: StreamSyncState,
+    completion: CompletionObservation,
     events: VecDeque<EventSummary>,
     dropped_events: usize,
     notices: VecDeque<ProjectionNotice>,
@@ -869,9 +907,8 @@ impl RenderProgress {
             watermark: snapshot.watermark,
             regions,
             phase: snapshot.phase,
-            connection: ConnectionState::Connected,
-            completion_observed: snapshot.completion_observed,
-            resnapshot_required: false,
+            stream_sync: StreamSyncState::Continuous(ConnectionState::Connected),
+            completion: CompletionObservation::from_flag(snapshot.completion_observed),
             events: VecDeque::new(),
             dropped_events: 0,
             notices: VecDeque::new(),
@@ -901,7 +938,7 @@ impl RenderProgress {
             self.push_notice(ProjectionNotice::StaleGeneration);
             return ApplyOutcome::StaleGeneration;
         }
-        if self.resnapshot_required {
+        if self.stream_sync.is_resnapshot_latched() {
             return ApplyOutcome::ResnapshotRequired;
         }
         if event.sequence <= self.watermark {
@@ -909,10 +946,9 @@ impl RenderProgress {
                 sequence: event.sequence,
             };
         }
-        let expected = self.watermark + 1;
+        let expected = self.watermark.saturating_add(1);
         if event.sequence != expected {
-            self.resnapshot_required = true;
-            self.connection = ConnectionState::ResnapshotRequired;
+            self.stream_sync = StreamSyncState::RetentionGapLatched;
             self.push_notice(ProjectionNotice::RetentionGap {
                 expected,
                 received: event.sequence,
@@ -933,9 +969,9 @@ impl RenderProgress {
         {
             self.recent_updates.pop_front();
         }
-        if self.recent_updates.len()
-            >= usize::try_from(self.limits.max_updates_per_second).unwrap_or(usize::MAX)
-        {
+        if u64::try_from(self.recent_updates.len()).map_or(true, |count| {
+            count >= u64::from(self.limits.max_updates_per_second)
+        }) {
             self.push_notice(ProjectionNotice::RateLimited);
             return ApplyOutcome::RateLimited;
         }
@@ -961,11 +997,11 @@ impl RenderProgress {
                 ApplyOutcome::Applied
             }
             RenderEventPayload::Connection(connection) => {
-                self.connection = connection;
+                self.stream_sync = StreamSyncState::Continuous(connection);
                 ApplyOutcome::Applied
             }
             RenderEventPayload::Completion => {
-                self.completion_observed = true;
+                self.completion = CompletionObservation::Authoritative;
                 self.phase = RenderPhase::Completed;
                 ApplyOutcome::Applied
             }
@@ -1004,10 +1040,11 @@ impl RenderProgress {
         let coverage_permille = if total_pixels == 0 {
             0
         } else {
-            u32::try_from(covered_pixels * 1_000 / total_pixels).unwrap_or(1_000)
+            u32::try_from(covered_pixels.saturating_mul(1_000) / total_pixels).unwrap_or(1_000)
         };
         let missing_pixels = total_pixels.saturating_sub(covered_pixels);
-        let completion = match (self.completion_observed, covered_pixels == total_pixels) {
+        let completion_observed = self.completion.is_observed();
+        let completion = match (completion_observed, covered_pixels == total_pixels) {
             (true, true) => CompletionState::AuthoritativeComplete,
             (true, false) => {
                 CompletionState::AuthoritativeCompleteWithMissingRegions { missing_pixels }
@@ -1015,11 +1052,7 @@ impl RenderProgress {
             (false, true) => CompletionState::CoverageFullAwaitingCompletion,
             (false, false) => CompletionState::AwaitingCompletion,
         };
-        let connection = if self.resnapshot_required {
-            ConnectionState::ResnapshotRequired
-        } else {
-            self.connection
-        };
+        let connection = self.stream_sync.effective_connection();
         let artifact = if unavailable == 0 {
             ArtifactAvailability::Available
         } else {
@@ -1046,7 +1079,7 @@ impl RenderProgress {
         ) {
             allowed_intents.push(RenderIntentKind::Cancel);
         }
-        if covered_pixels > 0 || self.completion_observed {
+        if covered_pixels > 0 || completion_observed {
             allowed_intents.push(RenderIntentKind::Export);
         }
         RenderProgressProjection {
@@ -1101,7 +1134,7 @@ impl RenderProgress {
             events: self.events.iter().cloned().collect(),
             dropped_events: self.dropped_events,
             phase: self.phase,
-            completion_observed: self.completion_observed,
+            completion_observed: self.completion.is_observed(),
         }
     }
 
@@ -1220,7 +1253,7 @@ fn union_area(rects: &[RegionRect]) -> u64 {
     if rects.is_empty() {
         return 0;
     }
-    let mut xs = Vec::with_capacity(rects.len() * 2);
+    let mut xs = Vec::with_capacity(rects.len().saturating_mul(2));
     for rect in rects {
         xs.push(rect.x);
         xs.push(rect.right());
@@ -1247,15 +1280,15 @@ fn union_area(rects: &[RegionRect]) -> u64 {
         let mut end = intervals[0].1;
         for &(next_start, next_end) in &intervals[1..] {
             if next_start > end {
-                covered += u64::from(end - start);
+                covered = covered.saturating_add(u64::from(end.saturating_sub(start)));
                 start = next_start;
                 end = next_end;
             } else if next_end > end {
                 end = next_end;
             }
         }
-        covered += u64::from(end - start);
-        total += u64::from(right - left) * covered;
+        covered = covered.saturating_add(u64::from(end.saturating_sub(start)));
+        total = total.saturating_add(u64::from(right.saturating_sub(left)).saturating_mul(covered));
     }
     total
 }

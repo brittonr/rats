@@ -123,53 +123,62 @@ fn observation(model: &Narration) -> Observation {
             format!("{}:{}:{}", anchor.spine, anchor.block, anchor.offset)
         })
     };
-    let seek = model.pending_seek.map_or_else(|| "-".to_string(), |seek| {
-        format!("{}:{}:{}", seek.request, seek.target.spine, seek.target.block)
-    });
-    let failed = model.failed_seek.map_or_else(|| "-".to_string(), |failed| {
-        format!("{}:{}", failed.token, failed.target.spine)
-    });
-    let timeline = model.timeline.map_or_else(|| "-".to_string(), |timeline| {
-        format!(
-            "{}:{}:{}",
-            timeline.token, timeline.spine, timeline.duration_ms
-        )
-    });
+    let seek = model
+        .pending_seek()
+        .map_or_else(|| "-".to_string(), |seek| {
+            format!("{}:{}:{}", seek.request, seek.target.spine, seek.target.block)
+        });
+    let failed = model
+        .failed_seek()
+        .map_or_else(|| "-".to_string(), |failed| {
+            format!("{}:{}", failed.token, failed.target.spine)
+        });
+    let timeline = model
+        .timeline()
+        .map_or_else(|| "-".to_string(), |timeline| {
+            format!(
+                "{}:{}:{}",
+                timeline.token, timeline.spine, timeline.duration_ms
+            )
+        });
     let switch = model
-        .pending_switch
-        .as_ref()
+        .pending_switch()
         .map_or_else(|| "-".to_string(), |switch| {
             format!("{}:{}", switch.voice, switch.speed)
         });
-    let rollover = model.rollover.map_or_else(|| "-".to_string(), |rollover| {
-        format!("{}:{}", rollover.from, rollover.to)
-    });
-    let chapter = model.chapter.map_or_else(|| "-".to_string(), |chapter| {
-        format!("{}:{}:{}", chapter.spine, chapter.count, chapter.duration_ms)
-    });
+    let rollover = model
+        .rollover()
+        .map_or_else(|| "-".to_string(), |rollover| {
+            format!("{}:{}", rollover.from, rollover.to)
+        });
+    let chapter = model
+        .chapter()
+        .map_or_else(|| "-".to_string(), |chapter| {
+            format!("{}:{}:{}", chapter.spine, chapter.count, chapter.duration_ms)
+        });
     Observation::new([
-        ("phase".to_string(), model.phase.as_str().to_string()),
-        ("active".to_string(), model.active.to_string()),
-        ("user_paused".to_string(), model.user_paused.to_string()),
+        ("phase".to_string(), model.phase().as_str().to_string()),
+        ("active".to_string(), model.is_active().to_string()),
+        ("user_paused".to_string(), model.is_user_paused().to_string()),
         (
             "focus".to_string(),
-            match model.focus {
+            match model.focus() {
                 super::Focus::Held => "held".to_string(),
                 super::Focus::Lost => "lost".to_string(),
             },
         ),
         (
             "paused_by_focus".to_string(),
-            model.paused_by_focus.to_string(),
+            model.is_paused_by_focus().to_string(),
         ),
         (
             "resume_after_focus".to_string(),
-            model.resume_after_focus.to_string(),
+            model.resume_after_focus().to_string(),
         ),
-        ("paused_seek".to_string(), model.paused_seek.to_string()),
+        ("paused_seek".to_string(), model.is_paused_seek().to_string()),
         (
             "resume_after_seek".to_string(),
-            model.resume_after_seek.to_string(),
+            model.resume_after_seek().to_string(),
         ),
         ("pending_seek".to_string(), seek),
         ("failed_seek".to_string(), failed),
@@ -182,12 +191,12 @@ fn observation(model: &Narration) -> Observation {
         ("chapter".to_string(), chapter),
         (
             "chapter_count".to_string(),
-            model.chapter_count.to_string(),
+            model.chapter_count().to_string(),
         ),
         (
             "continuation".to_string(),
             model
-                .continuation_spine
+                .continuation_spine()
                 .map_or_else(|| "-".to_string(), |spine| spine.to_string()),
         ),
         ("timeline".to_string(), timeline),
@@ -196,43 +205,48 @@ fn observation(model: &Narration) -> Observation {
             model.timeline_serial.to_string(),
         ),
         ("pending_load".to_string(), {
-            model.pending_load.map_or_else(|| "-".to_string(), |pending| {
-                format!(
-                    "{}:{}:{}",
-                    pending.load.request, pending.load.target.spine, pending.load.count
-                )
-            })
+            model
+                .pending_load()
+                .map_or_else(|| "-".to_string(), |pending| {
+                    format!(
+                        "{}:{}:{}",
+                        pending.load.request, pending.load.target.spine, pending.load.count
+                    )
+                })
         }),
         ("pending_switch".to_string(), switch),
         (
             "switch_deferred".to_string(),
-            model.switch_deferred.to_string(),
+            model.is_switch_deferred().to_string(),
         ),
         (
             "switch_requested_during_seek".to_string(),
-            model.switch_requested_during_seek.to_string(),
+            model.switch_requested_during_seek().to_string(),
         ),
-        ("reselect_seen".to_string(), model.reselect_seen.to_string()),
+        (
+            "reselect_seen".to_string(),
+            model.pulses.reselect_seen.to_string(),
+        ),
         ("voice".to_string(), model.voice.clone()),
         ("speed".to_string(), model.speed.to_string()),
-        ("sleep".to_string(), model.sleep.as_str().to_string()),
+        ("sleep".to_string(), model.sleep_timer().as_str().to_string()),
         (
             "paused_during_loading".to_string(),
-            model.paused_during_loading.to_string(),
+            model.paused_during_loading().to_string(),
         ),
         (
             "media_pause_during_loading".to_string(),
-            model.media_pause_during_loading.to_string(),
+            model.media_pause_during_loading().to_string(),
         ),
         ("rollover".to_string(), rollover),
-        ("read_here".to_string(), model.read_here.to_string()),
+        ("read_here".to_string(), model.is_read_here().to_string()),
         (
             "focus_resume_seen".to_string(),
-            model.focus_resume_seen.to_string(),
+            model.pulses.focus_resume_seen.to_string(),
         ),
         (
             "sleep_expired_seen".to_string(),
-            model.sleep_expired_seen.to_string(),
+            model.pulses.sleep_expired_seen.to_string(),
         ),
         (
             "navigation_base".to_string(),
@@ -251,45 +265,48 @@ fn observation(model: &Narration) -> Observation {
 fn invariants() -> Vec<Invariant<Narration>> {
     vec![
         Invariant::new(invariant::NO_UNREQUESTED_RESUME, |model: &Narration, _| {
-            !(model.user_paused && (model.phase == Phase::Playing || model.focus_resume_seen))
+            !(model.is_user_paused()
+                && (model.phase() == Phase::Playing || model.pulses.focus_resume_seen))
         })
         .unwrap(),
         Invariant::new(
             invariant::PAUSED_SEEK_STAYS_PAUSED,
-            |model: &Narration, _| !(model.paused_seek && model.phase != Phase::Paused),
+            |model: &Narration, _| !(model.is_paused_seek() && model.phase() != Phase::Paused),
         )
         .unwrap(),
         Invariant::new(invariant::READ_HERE_SETTLES, |model: &Narration, _| {
-            !model.read_here
-                || (model.pending_seek.is_none()
-                    && model.pending_switch.is_none()
-                    && model.phase != Phase::Playing)
+            !model.is_read_here()
+                || (model.pending_seek().is_none()
+                    && model.pending_switch().is_none()
+                    && model.phase() != Phase::Playing)
         })
         .unwrap(),
         Invariant::new(
             invariant::SWITCH_DEFERS_TO_SEEK,
             |model: &Narration, _| {
-                !(model.switch_requested_during_seek
-                    && (model.pending_seek.is_none() || !model.switch_deferred))
+                !(model.switch_requested_during_seek()
+                    && (model.pending_seek().is_none() || !model.is_switch_deferred()))
             },
         )
         .unwrap(),
         Invariant::new(
             invariant::RESELECT_CANCELS_SWITCH,
-            |model: &Narration, _| !(model.reselect_seen && model.pending_switch.is_some()),
+            |model: &Narration, _| {
+                !(model.pulses.reselect_seen && model.pending_switch().is_some())
+            },
         )
         .unwrap(),
         Invariant::new(invariant::LOADING_PAUSE_HOLDS, |model: &Narration, _| {
-            !(model.media_pause_during_loading && model.phase == Phase::Playing)
+            !(model.media_pause_during_loading() && model.phase() == Phase::Playing)
         })
         .unwrap(),
         Invariant::new(
             invariant::ROLLOVER_KEEPS_TIMELINE,
             |model: &Narration, _| {
-                model.rollover.is_none()
-                    || model.timeline.is_some_and(|timeline| {
+                model.rollover().is_none()
+                    || model.timeline().is_some_and(|timeline| {
                         model
-                            .rollover
+                            .rollover()
                             .is_some_and(|rollover| timeline.spine == rollover.from)
                     })
             },
@@ -306,11 +323,11 @@ fn invariants() -> Vec<Invariant<Narration>> {
         )
         .unwrap(),
         Invariant::new(invariant::SLEEP_EXPIRY_PAUSES, |model: &Narration, _| {
-            !model.sleep_expired_seen || model.sleep == SleepTimer::Off
+            !model.pulses.sleep_expired_seen || model.sleep_timer() == SleepTimer::Off
         })
         .unwrap(),
         Invariant::new(invariant::LIFECYCLE_KEEPS_USER_PAUSE, |model: &Narration, _| {
-            !(model.backgrounded && model.user_paused && model.phase == Phase::Playing)
+            !(model.backgrounded && model.is_user_paused() && model.phase() == Phase::Playing)
         })
         .unwrap(),
     ]

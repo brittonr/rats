@@ -6,6 +6,8 @@ use folio_engine::sync::{SourceKind, SyncFolder};
 use iced::widget::{column, container, row, rule};
 use iced::{Element, Length, Task};
 use ratcore::scrubber::{ScrubberInput, ScrubberIntent};
+#[cfg(test)]
+use ratcore::task_slots::SlotCompletion;
 use ratcore::task_slots::{GenerationSlot, TaskGeneration};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,16 +18,148 @@ use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback, SleepT
 use crate::pack_client::{self, DownloadProgress};
 use crate::reader_progress::{self, TrackKind};
 
+#[derive(Default)]
+struct AudioPositionState {
+    slot: GenerationSlot,
+    latest_anchor: Option<Locator>,
+}
+
+/// Generation-guarded latest-wins mailbox for process-wide narration position
+/// requests.
+///
+/// A recreated Android activity shares this mailbox so queued events from the
+/// audio service can never collide with or clobber a newer position request.
+pub(crate) struct AudioPositionMailbox {
+    state: Mutex<AudioPositionState>,
+}
+
+impl Default for AudioPositionMailbox {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AudioPositionMailbox {
+    /// Creates an empty generation-guarded position mailbox.
+    #[must_use]
+    pub(crate) fn new() -> Self {
+        Self {
+            state: Mutex::new(AudioPositionState::default()),
+        }
+    }
+
+    /// Issues a monotonically increasing generation and records `anchor` as the
+    /// latest-wins destination.
+    pub(crate) fn request(&self, anchor: Locator) -> TaskGeneration {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let generation = guard.slot.issue();
+        guard.latest_anchor = Some(anchor);
+        generation
+    }
+
+    /// Returns the currently pending `(generation, anchor)` if one is live.
+    #[cfg(test)]
+    pub(crate) fn latest(&self) -> Option<(TaskGeneration, Locator)> {
+        let guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Some((guard.slot.current()?, guard.latest_anchor?))
+    }
+
+    /// Settles `generation` only if it matches the latest issued request.
+    /// Stale completions are reported as [`SlotCompletion::Stale`] and leave
+    /// the current pending anchor untouched.
+    #[cfg(test)]
+    pub(crate) fn complete(&self, generation: TaskGeneration) -> SlotCompletion {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let outcome = guard.slot.complete(generation);
+        if matches!(outcome, SlotCompletion::Accepted { .. }) {
+            guard.latest_anchor = None;
+        }
+        outcome
+    }
+
+    /// Cancels the active position generation, if any.
+    #[cfg(test)]
+    pub(crate) fn cancel(&self) -> Option<TaskGeneration> {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.latest_anchor = None;
+        guard.slot.cancel()
+    }
+}
+
 /// The shell owns process-wide position identity so a recreated activity keeps
 /// distinct generations while the service still holds queued events.
-static POSITION_SLOT: LazyLock<Mutex<GenerationSlot>> =
-    LazyLock::new(|| Mutex::new(GenerationSlot::default()));
+static POSITION_MAILBOX: LazyLock<AudioPositionMailbox> =
+    LazyLock::new(AudioPositionMailbox::new);
 
-fn next_position_request() -> TaskGeneration {
-    POSITION_SLOT
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .issue()
+fn request_audio_position(anchor: Locator) -> TaskGeneration {
+    POSITION_MAILBOX.request(anchor)
+}
+
+#[cfg(target_os = "android")]
+mod voice_actor {
+    use std::sync::{LazyLock, Mutex, mpsc};
+
+    use crate::Message;
+
+    type Job = Box<dyn FnOnce() -> Message + Send>;
+
+    struct LatestJobActor {
+        latest: std::sync::Arc<Mutex<Option<Job>>>,
+        notify: mpsc::SyncSender<()>,
+    }
+
+    impl LatestJobActor {
+        fn spawn() -> Self {
+            let latest: std::sync::Arc<Mutex<Option<Job>>> =
+                std::sync::Arc::new(Mutex::new(None));
+            let worker_latest = latest.clone();
+            let (notify, rx) = mpsc::sync_channel::<()>(1);
+            if let Err(error) = std::thread::Builder::new()
+                .name("folio-voice-discovery".into())
+                .spawn(move || {
+                    while rx.recv().is_ok() {
+                        loop {
+                            let next = worker_latest
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                .take();
+                            let Some(job) = next else { break };
+                            crate::android::audio_result(job());
+                        }
+                    }
+                })
+            {
+                log::warn!("Could not start voice discovery actor: {error}");
+            }
+            Self { latest, notify }
+        }
+
+        fn submit(&self, job: Job) {
+            *self
+                .latest
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(job);
+            let _ = self.notify.try_send(());
+        }
+    }
+
+    static ACTOR: LazyLock<LatestJobActor> = LazyLock::new(LatestJobActor::spawn);
+
+    pub(super) fn submit(job: impl FnOnce() -> Message + Send + 'static) {
+        ACTOR.submit(Box::new(job));
+    }
 }
 
 fn megabytes(bytes: u64) -> f64 {
@@ -203,8 +337,9 @@ impl FolioReader {
         if !switch || !active {
             self.listening.mode = Mode::Follow;
             if cfg!(any(target_os = "android", test)) {
-                command.position_request =
-                    self.listening.request_position(anchor, next_position_request().get());
+                command.position_request = self
+                    .listening
+                    .request_position(anchor, request_audio_position(anchor).get());
                 self.listening.current = Event {
                     state: Playback::Loading,
                     file: command.file.clone(),
@@ -317,7 +452,7 @@ impl FolioReader {
         };
         #[cfg(target_os = "android")]
         {
-            std::thread::spawn(move || crate::android::audio_result(find()));
+            voice_actor::submit(find);
             Task::none()
         }
         #[cfg(not(target_os = "android"))]
@@ -442,10 +577,9 @@ impl FolioReader {
             .download
             .as_ref()
             .is_some_and(|job| job.file == file && job.voice == voice)
+            && let Some(job) = self.listening.download.take()
         {
-            if let Some(job) = self.listening.download.take() {
-                job.cancel.store(true, Ordering::Relaxed);
-            }
+            job.cancel.store(true, Ordering::Relaxed);
         }
         self.listening.notice = format!("Removing downloaded audio for {voice}…");
         let root = self.root.clone();
@@ -492,7 +626,7 @@ impl FolioReader {
         };
         let (file, voice) = (job.file.clone(), job.voice.clone());
         self.listening.download = None;
-        if !self.open.as_ref().is_some_and(|open| open.file == file) {
+        if self.open.as_ref().is_none_or(|open| open.file != file) {
             return Task::none();
         }
         let note = match result {
@@ -519,7 +653,7 @@ impl FolioReader {
         voice: String,
         result: Result<u64, String>,
     ) -> Task<Message> {
-        if !self.open.as_ref().is_some_and(|open| open.file == file) {
+        if self.open.as_ref().is_none_or(|open| open.file != file) {
             return Task::none();
         }
         let note = match result {
@@ -552,8 +686,9 @@ impl FolioReader {
             self.listening.mode = Mode::Follow;
         }
         if self.listening.target() != Some(anchor) {
-            let position_request =
-                self.listening.request_position(anchor, next_position_request().get());
+            let position_request = self
+                .listening
+                .request_position(anchor, request_audio_position(anchor).get());
             let open = self.open.as_ref().expect("this book is playing");
             self.listening.command(Command::Seek {
                 file: open.file.clone(), spine: anchor.spine,
@@ -1295,5 +1430,94 @@ mod tests {
             Some(anchor)
         );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn audio_position_mailbox_enforces_latest_wins_and_rejects_stale_generations() {
+        let mailbox = AudioPositionMailbox::new();
+        assert_eq!(mailbox.latest(), None);
+
+        let first_anchor = Locator {
+            spine: 0,
+            position: TextPosition {
+                block: 1,
+                offset: 10,
+            },
+        };
+        let second_anchor = Locator {
+            spine: 2,
+            position: TextPosition {
+                block: 4,
+                offset: 20,
+            },
+        };
+
+        let gen1 = mailbox.request(first_anchor);
+        assert_eq!(mailbox.latest(), Some((gen1, first_anchor)));
+
+        // Issuing a second request supersedes the first (latest-wins).
+        let gen2 = mailbox.request(second_anchor);
+        assert!(gen2.get() > gen1.get());
+        assert_eq!(mailbox.latest(), Some((gen2, second_anchor)));
+
+        // Stale completion for gen1 is rejected and does NOT clear gen2.
+        assert_eq!(
+            mailbox.complete(gen1),
+            SlotCompletion::Stale {
+                generation: gen1,
+                current: Some(gen2),
+            }
+        );
+        assert_eq!(mailbox.latest(), Some((gen2, second_anchor)));
+
+        // Current completion for gen2 is accepted and clears the slot.
+        assert_eq!(
+            mailbox.complete(gen2),
+            SlotCompletion::Accepted { generation: gen2 }
+        );
+        assert_eq!(mailbox.latest(), None);
+
+        // Cancelling clears a live request and rejects subsequent stale completion.
+        let gen3 = mailbox.request(first_anchor);
+        assert_eq!(mailbox.cancel(), Some(gen3));
+        assert_eq!(mailbox.latest(), None);
+        assert_eq!(
+            mailbox.complete(gen3),
+            SlotCompletion::Stale {
+                generation: gen3,
+                current: None,
+            }
+        );
+    }
+
+    #[test]
+    fn audio_position_mailbox_issues_unique_generations_across_threads() {
+        let mailbox = Arc::new(AudioPositionMailbox::new());
+        let anchor = Locator {
+            spine: 0,
+            position: TextPosition {
+                block: 0,
+                offset: 0,
+            },
+        };
+        let mut issued: Vec<u64> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..4)
+                .map(|_| {
+                    let mailbox = mailbox.clone();
+                    scope.spawn(move || {
+                        (0..32)
+                            .map(|_| mailbox.request(anchor).get())
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|handle| handle.join().unwrap())
+                .collect()
+        });
+        issued.sort_unstable();
+        issued.dedup();
+        assert_eq!(issued.len(), 128);
     }
 }

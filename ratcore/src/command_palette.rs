@@ -452,17 +452,17 @@ fn move_active(
     let final_index = model.matches.len().saturating_sub(1);
     let at_boundary = matches!(direction, CommandPaletteDirection::Previous) && current_index == 0
         || matches!(direction, CommandPaletteDirection::Next) && current_index == final_index;
-    if at_boundary && model.navigation_policy == CommandPaletteNavigationPolicy::Reject {
-        return CommandPaletteTransition::rejected(
-            model,
-            CommandPaletteDiagnostic::new(
-                CommandPaletteDiagnosticCode::NavigationBoundary,
-                model.active_action_id.clone(),
-                "command palette movement crossed a configured navigation boundary",
-            ),
-        );
-    }
     let next_index = match (direction, model.navigation_policy, at_boundary) {
+        (_, CommandPaletteNavigationPolicy::Reject, true) => {
+            return CommandPaletteTransition::rejected(
+                model,
+                CommandPaletteDiagnostic::new(
+                    CommandPaletteDiagnosticCode::NavigationBoundary,
+                    model.active_action_id.clone(),
+                    "command palette movement crossed a configured navigation boundary",
+                ),
+            );
+        }
         (CommandPaletteDirection::Previous, CommandPaletteNavigationPolicy::Wrap, true) => {
             final_index
         }
@@ -470,7 +470,6 @@ fn move_active(
         (_, CommandPaletteNavigationPolicy::Clamp, true) => current_index,
         (CommandPaletteDirection::Previous, _, false) => current_index.saturating_sub(1),
         (CommandPaletteDirection::Next, _, false) => current_index.saturating_add(1),
-        (_, CommandPaletteNavigationPolicy::Reject, true) => unreachable!("handled above"),
     };
     let mut next = model.clone();
     next.active_action_id = Some(

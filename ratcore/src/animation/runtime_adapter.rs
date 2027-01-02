@@ -67,12 +67,18 @@ impl AnimationRuntimeResult {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RuntimeSlotState {
+    MountedIdle,
+    MountedActive(AnimationPlayer),
+    Unmounted(Option<AnimationPlayer>),
+}
+
 /// Shared clockless player slot owned as a value by one renderer adapter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnimationRuntimeSlot {
     generation: AnimationSurfaceGeneration,
-    mounted: bool,
-    player: Option<AnimationPlayer>,
+    state: RuntimeSlotState,
     reduced_motion: AnimationReducedMotionPolicy,
 }
 
@@ -82,8 +88,7 @@ impl AnimationRuntimeSlot {
     pub const fn new(generation: AnimationSurfaceGeneration) -> Self {
         Self {
             generation,
-            mounted: true,
-            player: None,
+            state: RuntimeSlotState::MountedIdle,
             reduced_motion: AnimationReducedMotionPolicy::FullMotion,
         }
     }
@@ -102,7 +107,11 @@ impl AnimationRuntimeSlot {
     /// Returns the current player without exposing host resources.
     #[must_use]
     pub const fn player(&self) -> Option<&AnimationPlayer> {
-        self.player.as_ref()
+        match &self.state {
+            RuntimeSlotState::MountedIdle => None,
+            RuntimeSlotState::MountedActive(player) => Some(player),
+            RuntimeSlotState::Unmounted(player) => player.as_ref(),
+        }
     }
 
     /// Starts presentation only for an accepted selected target.
@@ -122,29 +131,35 @@ impl AnimationRuntimeSlot {
                 AnimationRuntimeStatus::StaleGeneration,
             );
         }
-        if !self.mounted {
-            return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::TargetRemoved);
-        }
+        let replaced = match &self.state {
+            RuntimeSlotState::Unmounted(_) => {
+                return AnimationRuntimeResult::without_outcome(
+                    AnimationRuntimeStatus::TargetRemoved,
+                );
+            }
+            RuntimeSlotState::MountedIdle => false,
+            RuntimeSlotState::MountedActive(_) => true,
+        };
         let Some(target) = accepted_target else {
             return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::Ignored);
         };
         let Ok(target_id) = AnimationTargetId::try_new(target) else {
             return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::Ignored);
         };
-        let animation_id =
+        let Ok(animation_id) =
             AnimationId::try_new(format!("tabs.selection.{}.{}", generation.get(), target))
-                .expect("non-empty mounted tab animation identity");
-        let clip = AnimationClip::new(
-            animation_id,
-            target_id,
-            "highlight",
-            AnimationDuration::try_millis(160).expect("positive runtime duration"),
-        )
-        .expect("valid runtime clip")
-        .with_reduced_motion(self.reduced_motion);
+        else {
+            return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::Ignored);
+        };
+        let Ok(duration) = AnimationDuration::try_millis(160) else {
+            return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::Ignored);
+        };
+        let Ok(clip) = AnimationClip::new(animation_id, target_id, "highlight", duration) else {
+            return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::Ignored);
+        };
+        let clip = clip.with_reduced_motion(self.reduced_motion);
 
-        let replaced = self.player.is_some();
-        if let Some(current) = &self.player {
+        if let RuntimeSlotState::MountedActive(current) = &self.state {
             let _cancelled =
                 reduce_animation_player(current, AnimationPlayerInput::Cancel { time });
         }
@@ -155,7 +170,7 @@ impl AnimationRuntimeSlot {
                 motion_preference: motion,
             },
         );
-        self.player = Some(outcome.player.clone());
+        self.state = RuntimeSlotState::MountedActive(outcome.player.clone());
         AnimationRuntimeResult {
             status: if replaced {
                 AnimationRuntimeStatus::Replaced
@@ -178,14 +193,19 @@ impl AnimationRuntimeSlot {
                 AnimationRuntimeStatus::StaleGeneration,
             );
         }
-        if !self.mounted {
-            return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::TargetRemoved);
-        }
-        let Some(player) = &self.player else {
-            return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::Inactive);
+        let player = match &self.state {
+            RuntimeSlotState::Unmounted(_) => {
+                return AnimationRuntimeResult::without_outcome(
+                    AnimationRuntimeStatus::TargetRemoved,
+                );
+            }
+            RuntimeSlotState::MountedIdle => {
+                return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::Inactive);
+            }
+            RuntimeSlotState::MountedActive(player) => player,
         };
         let outcome = reduce_animation_player(player, AnimationPlayerInput::Tick { time });
-        self.player = Some(outcome.player.clone());
+        self.state = RuntimeSlotState::MountedActive(outcome.player.clone());
         AnimationRuntimeResult {
             status: AnimationRuntimeStatus::Advanced,
             outcome: Some(outcome),
@@ -195,17 +215,20 @@ impl AnimationRuntimeSlot {
     /// Cancels the player and rejects all late work for this target.
     #[must_use]
     pub fn cleanup(&mut self, time: AnimationTime) -> AnimationRuntimeResult {
-        if !self.mounted {
-            return AnimationRuntimeResult::without_outcome(AnimationRuntimeStatus::TargetRemoved);
-        }
-        self.mounted = false;
-        let outcome = self
-            .player
-            .as_ref()
-            .map(|player| reduce_animation_player(player, AnimationPlayerInput::Cancel { time }));
-        if let Some(value) = &outcome {
-            self.player = Some(value.player.clone());
-        }
+        let outcome = match &self.state {
+            RuntimeSlotState::Unmounted(_) => {
+                return AnimationRuntimeResult::without_outcome(
+                    AnimationRuntimeStatus::TargetRemoved,
+                );
+            }
+            RuntimeSlotState::MountedIdle => None,
+            RuntimeSlotState::MountedActive(player) => Some(reduce_animation_player(
+                player,
+                AnimationPlayerInput::Cancel { time },
+            )),
+        };
+        let retained_player = outcome.as_ref().map(|value| value.player.clone());
+        self.state = RuntimeSlotState::Unmounted(retained_player);
         AnimationRuntimeResult {
             status: AnimationRuntimeStatus::CleanedUp,
             outcome,
@@ -219,7 +242,8 @@ impl AnimationRuntimeSlot {
 /// not accepted by this function and therefore cannot affect this hash.
 #[must_use]
 pub fn shared_animation_state_hash(outcome: &AnimationPlayerOutcome) -> u64 {
-    let mut text = format!(
+    let mut hasher = Fnv1a64::new();
+    hasher.update_fmt(format_args!(
         "{}|{}|{:?}|{}|{}|{:?}|{:?}",
         outcome.player.clip.animation_id.as_str(),
         outcome.player.clip.target_id.as_str(),
@@ -228,34 +252,47 @@ pub fn shared_animation_state_hash(outcome: &AnimationPlayerOutcome) -> u64 {
         outcome.player.completed_iterations(),
         outcome.events,
         outcome.schedule_intent,
-    );
+    ));
     for sample in &outcome.samples {
-        use std::fmt::Write as _;
-        let _ = write!(
-            text,
+        hasher.update_fmt(format_args!(
             "|{}|{}|{}|{:?}|{}",
             sample.target_id.as_str(),
             sample.progress.get(),
             sample.iteration,
             sample.direction,
             sample.effect_family,
-        );
+        ));
     }
     for diagnostic in &outcome.diagnostics {
-        use std::fmt::Write as _;
-        let _ = write!(
-            text,
+        hasher.update_fmt(format_args!(
             "|{:?}|{}|{}",
             diagnostic.code, diagnostic.animation_id, diagnostic.subject,
-        );
+        ));
     }
-    fnv1a64(text.as_bytes())
+    hasher.finish()
 }
 
-fn fnv1a64(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
+struct Fnv1a64(u64);
+
+impl Fnv1a64 {
+    const fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+
+    fn update_bytes(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+
+    fn update_fmt(&mut self, args: std::fmt::Arguments<'_>) {
+        let formatted = std::fmt::format(args);
+        self.update_bytes(formatted.as_bytes());
+    }
+
+    const fn finish(self) -> u64 {
+        self.0
+    }
 }
 
 #[cfg(test)]

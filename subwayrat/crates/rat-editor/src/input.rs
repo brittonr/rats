@@ -4,8 +4,8 @@ use std::borrow::Cow;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::Editor;
 use crate::layout::{CONTINUATION_INDENT_CELLS, CellPosition, line_layout};
+use crate::{Editor, HistoryCursor};
 
 /// Start of the grapheme cluster that ends at `cursor`, if the cursor is not at the line start.
 fn previous_grapheme_start(line: &str, cursor: usize) -> Option<usize> {
@@ -20,7 +20,7 @@ fn next_grapheme_end(line: &str, cursor: usize) -> Option<usize> {
     line[cursor..]
         .graphemes(true)
         .next()
-        .map(|grapheme| cursor + grapheme.len())
+        .map(|grapheme| cursor.saturating_add(grapheme.len()))
 }
 
 impl Editor {
@@ -30,14 +30,15 @@ impl Editor {
             let current = &self.lines[self.cursor_line];
             let remainder = current[self.cursor_col..].to_string();
             self.lines[self.cursor_line].truncate(self.cursor_col);
-            self.lines.insert(self.cursor_line + 1, remainder);
-            self.cursor_line += 1;
+            let next_line = self.cursor_line.saturating_add(1);
+            self.lines.insert(next_line, remainder);
+            self.cursor_line = next_line;
             self.cursor_col = 0;
         } else {
             self.lines[self.cursor_line].insert(self.cursor_col, c);
-            self.cursor_col += c.len_utf8();
+            self.cursor_col = self.cursor_col.saturating_add(c.len_utf8());
         }
-        self.history_index = None;
+        self.history_cursor = HistoryCursor::Live;
     }
 
     /// Insert pasted text at the cursor without per-character edits.
@@ -48,6 +49,7 @@ impl Editor {
             return;
         }
         self.reconcile_cursor();
+        debug_assert!(self.cursor_line < self.lines.len());
 
         // Skip carriage returns without copying the common CR-free paste.
         let text = if s.contains('\r') {
@@ -70,14 +72,16 @@ impl Editor {
             final_line.insert_str(0, last);
             added.push(final_line);
 
-            self.cursor_line += added.len();
+            self.cursor_line = self.cursor_line.saturating_add(added.len());
             self.cursor_col = last.len();
-            self.lines.splice(line_idx + 1..line_idx + 1, added);
+            let insert_at = line_idx.saturating_add(1);
+            self.lines.splice(insert_at..insert_at, added);
         } else {
             self.lines[line_idx].insert_str(self.cursor_col, &text);
-            self.cursor_col += text.len();
+            self.cursor_col = self.cursor_col.saturating_add(text.len());
         }
-        self.history_index = None;
+        self.history_cursor = HistoryCursor::Live;
+        debug_assert!(self.cursor_line < self.lines.len());
     }
 
     pub fn delete_back(&mut self) {
@@ -88,11 +92,11 @@ impl Editor {
             self.cursor_col = prev;
         } else if self.cursor_line > 0 {
             let current = self.lines.remove(self.cursor_line);
-            self.cursor_line -= 1;
+            self.cursor_line = self.cursor_line.saturating_sub(1);
             self.cursor_col = self.lines[self.cursor_line].len();
             self.lines[self.cursor_line].push_str(&current);
         }
-        self.history_index = None;
+        self.history_cursor = HistoryCursor::Live;
     }
 
     pub fn delete_forward(&mut self) {
@@ -100,38 +104,40 @@ impl Editor {
         let line = &self.lines[self.cursor_line];
         if let Some(end) = next_grapheme_end(line, self.cursor_col) {
             self.lines[self.cursor_line].replace_range(self.cursor_col..end, "");
-        } else if self.cursor_line < self.lines.len() - 1 {
-            let next = self.lines.remove(self.cursor_line + 1);
+        } else if self.cursor_line < self.lines.len().saturating_sub(1) {
+            let next = self.lines.remove(self.cursor_line.saturating_add(1));
             self.lines[self.cursor_line].push_str(&next);
         }
-        self.history_index = None;
+        self.history_cursor = HistoryCursor::Live;
     }
 
     /// Delete back to the preceding whitespace boundary. A separator before
     /// the deleted word remains; trailing whitespace is removed with that word.
     pub fn delete_word_back(&mut self) {
         self.reconcile_cursor();
+        debug_assert!(self.cursor_line < self.lines.len());
         let line = &self.lines[self.cursor_line];
         let before_cursor = &line[..self.cursor_col];
 
         // Find start of word
         let mut new_pos = self.cursor_col;
-        let mut found_word = false;
+        let mut has_word = false;
         for (i, c) in before_cursor.char_indices().rev() {
             if c.is_whitespace() {
-                if found_word {
-                    new_pos = i + c.len_utf8();
+                if has_word {
+                    new_pos = i.saturating_add(c.len_utf8());
                     break;
                 }
             } else {
-                found_word = true;
+                has_word = true;
             }
             new_pos = i;
         }
 
         self.lines[self.cursor_line].replace_range(new_pos..self.cursor_col, "");
         self.cursor_col = new_pos;
-        self.history_index = None;
+        self.history_cursor = HistoryCursor::Live;
+        debug_assert!(self.cursor_col <= self.lines[self.cursor_line].len());
     }
 
     pub fn move_left(&mut self) {
@@ -140,7 +146,7 @@ impl Editor {
         if let Some(prev) = previous_grapheme_start(line, self.cursor_col) {
             self.cursor_col = prev;
         } else if self.cursor_line > 0 {
-            self.cursor_line -= 1;
+            self.cursor_line = self.cursor_line.saturating_sub(1);
             self.cursor_col = self.lines[self.cursor_line].len();
         }
     }
@@ -150,8 +156,8 @@ impl Editor {
         let line = &self.lines[self.cursor_line];
         if let Some(end) = next_grapheme_end(line, self.cursor_col) {
             self.cursor_col = end;
-        } else if self.cursor_line < self.lines.len() - 1 {
-            self.cursor_line += 1;
+        } else if self.cursor_line < self.lines.len().saturating_sub(1) {
+            self.cursor_line = self.cursor_line.saturating_add(1);
             self.cursor_col = 0;
         }
     }
@@ -183,9 +189,10 @@ impl Editor {
             return;
         }
         self.reconcile_cursor();
+        debug_assert!(!self.lines.is_empty());
 
-        let target_visual_row = rel_row as usize;
-        let target_col = rel_col as usize;
+        let target_visual_row = usize::from(rel_row);
+        let target_col = usize::from(rel_col);
         let mut visual_row: usize = 0;
 
         for (line_idx, line) in self.lines.iter().enumerate() {
@@ -202,17 +209,19 @@ impl Editor {
                 self.cursor_col = layout.byte_at(
                     line,
                     CellPosition {
-                        row: target_visual_row - visual_row,
+                        row: target_visual_row.saturating_sub(visual_row),
                         col: target_col,
                     },
                 );
+                debug_assert!(self.cursor_col <= line.len());
                 return;
             }
             visual_row = visual_row.saturating_add(wrapped_rows);
         }
 
         // Click is past the last line — put cursor at the end
-        self.cursor_line = self.lines.len() - 1;
+        self.cursor_line = self.lines.len().saturating_sub(1);
         self.cursor_col = self.lines[self.cursor_line].len();
+        debug_assert!(self.cursor_line < self.lines.len());
     }
 }

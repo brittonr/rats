@@ -32,13 +32,13 @@ use ratcore::scrubber::{Scrubber, ScrubberInput, ScrubberIntent};
 use ratcore::task_slots::{GenerationSlot, SlotCompletion, TaskGeneration};
 use std::sync::OnceLock;
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 mod android;
 
 mod appearance;
 mod hyphenate;
 mod listening;
-mod narration;
+pub mod narration;
 mod pack_client;
 mod reader_art;
 mod reader_audio;

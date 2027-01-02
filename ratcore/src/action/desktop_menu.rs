@@ -382,6 +382,40 @@ pub fn project_desktop_menu_renderer(
     }
 }
 
+enum MenuAvailability {
+    Enabled,
+    Disabled(Option<String>),
+}
+
+impl MenuAvailability {
+    fn from_entry(entry: &DesktopMenuEntry) -> Self {
+        if entry.enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled(entry.disabled_reason.clone())
+        }
+    }
+
+    fn combine(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Enabled, Self::Enabled) => Self::Enabled,
+            (Self::Disabled(reason), Self::Enabled) | (Self::Enabled, Self::Disabled(reason)) => {
+                Self::Disabled(reason)
+            }
+            (Self::Disabled(primary), Self::Disabled(secondary)) => {
+                Self::Disabled(primary.or(secondary))
+            }
+        }
+    }
+
+    fn into_fields(self) -> (bool, Option<String>) {
+        match self {
+            Self::Enabled => (true, None),
+            Self::Disabled(reason) => (false, reason),
+        }
+    }
+}
+
 fn project_entry(
     snapshot: &ActionRegistrySnapshot,
     catalog: &super::binding_core::BindingCatalogSnapshot,
@@ -394,8 +428,8 @@ fn project_entry(
         .action_id
         .as_ref()
         .and_then(|action_id| snapshot.action(action_id));
-    let missing_action = entry.kind == DesktopMenuItemKind::Action && action.is_none();
-    if missing_action {
+    let is_missing_action = entry.kind == DesktopMenuItemKind::Action && action.is_none();
+    if is_missing_action {
         diagnostics.push(DesktopMenuDiagnostic::new(
             DesktopMenuDiagnosticCode::MissingAction,
             Some(entry.id.clone()),
@@ -404,26 +438,35 @@ fn project_entry(
         ));
     }
     let label = resolved_label(entry, action, diagnostics);
-    let registry_enabled = if missing_action {
-        false
+    let registry_availability = if is_missing_action {
+        MenuAvailability::Disabled(Some("action is not registered".to_string()))
+    } else if let Some(descriptor) = action {
+        if snapshot.is_active(descriptor) {
+            MenuAvailability::Enabled
+        } else {
+            MenuAvailability::Disabled(snapshot.inactive_reason(descriptor))
+        }
     } else {
-        action.map_or(true, |action| snapshot.is_active(action))
+        MenuAvailability::Enabled
     };
-    let registry_disabled_reason = if missing_action {
-        Some("action is not registered".to_string())
-    } else {
-        action.and_then(|action| snapshot.inactive_reason(action))
-    };
-    let missing_checked_source =
+    let is_missing_checked_source =
         entry.checked != DesktopMenuCheckedState::None && entry.action_id.is_none();
-    if missing_checked_source {
+    let checked_availability = if is_missing_checked_source {
         diagnostics.push(DesktopMenuDiagnostic::new(
             DesktopMenuDiagnosticCode::MissingCheckedStateSource,
             Some(entry.id.clone()),
             Vec::new(),
             "checked menu item has no action source",
         ));
-    }
+        MenuAvailability::Disabled(Some("missing checked action source".to_string()))
+    } else {
+        MenuAvailability::Enabled
+    };
+    let (enabled, resolved_disabled_reason) = MenuAvailability::from_entry(entry)
+        .combine(registry_availability)
+        .combine(checked_availability)
+        .into_fields();
+    let disabled_reason = entry.disabled_reason.clone().or(resolved_disabled_reason);
     let bindings = entry.action_id.as_ref().map_or_else(Vec::new, |action_id| {
         super::binding_core::where_is_action(catalog, snapshot, active, action_id, capabilities)
     });
@@ -437,14 +480,8 @@ fn project_entry(
         bindings,
         mnemonic: entry.mnemonic,
         checked: entry.checked.clone(),
-        enabled: entry.enabled && registry_enabled && !missing_checked_source,
-        disabled_reason: entry
-            .disabled_reason
-            .clone()
-            .or(registry_disabled_reason)
-            .or_else(|| {
-                missing_checked_source.then(|| "missing checked action source".to_string())
-            }),
+        enabled,
+        disabled_reason,
     }
 }
 
