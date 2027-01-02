@@ -67,6 +67,16 @@ pub struct NodeGraphSnapshot {
 }
 
 impl NodeGraphSnapshot {
+    /// Creates an empty bounded snapshot for fallback initialization.
+    pub(crate) fn empty(generation: u64) -> Self {
+        Self {
+            generation,
+            nodes: BTreeMap::new(),
+            ports: BTreeMap::new(),
+            edges: BTreeSet::new(),
+        }
+    }
+
     /// Builds a bounded snapshot from the graph authority.
     pub fn from_graph(generation: u64, graph: &Graph) -> Result<Self, NodeGraphDiagnostic> {
         let node_count = graph.node_count();
@@ -86,6 +96,12 @@ impl NodeGraphSnapshot {
         let mut nodes = BTreeMap::new();
         let mut ports = BTreeMap::new();
         for node in graph.nodes() {
+            if nodes.len() >= MAX_INTERACTION_NODES {
+                return Err(NodeGraphDiagnostic::new(
+                    NodeGraphDiagnosticCode::SnapshotTooLarge,
+                    "nodes",
+                ));
+            }
             let interaction = InteractionNode {
                 id: node.id,
                 x: node.x,
@@ -94,6 +110,12 @@ impl NodeGraphSnapshot {
                 outputs: node.output_ports.iter().map(|port| port.id).collect(),
             };
             for port in node.input_ports.iter().chain(&node.output_ports) {
+                if ports.len() >= MAX_INTERACTION_PORTS {
+                    return Err(NodeGraphDiagnostic::new(
+                        NodeGraphDiagnosticCode::SnapshotTooLarge,
+                        "ports",
+                    ));
+                }
                 ports.insert(
                     port.id,
                     InteractionPort {
@@ -105,13 +127,7 @@ impl NodeGraphSnapshot {
             }
             nodes.insert(node.id, interaction);
         }
-        if ports.len() > MAX_INTERACTION_PORTS {
-            return Err(NodeGraphDiagnostic::new(
-                NodeGraphDiagnosticCode::SnapshotTooLarge,
-                "ports",
-            ));
-        }
-        let edges = graph
+        let edges: BTreeSet<GraphEdgeId> = graph
             .edges()
             .iter()
             .map(|edge| GraphEdgeId {
@@ -119,6 +135,9 @@ impl NodeGraphSnapshot {
                 target: edge.target,
             })
             .collect();
+        debug_assert!(nodes.len() <= MAX_INTERACTION_NODES);
+        debug_assert!(ports.len() <= MAX_INTERACTION_PORTS);
+        debug_assert!(edges.len() <= MAX_INTERACTION_EDGES);
         Ok(Self {
             generation,
             nodes,
@@ -645,9 +664,11 @@ fn select_many(
     {
         return rejected(NodeGraphDiagnosticCode::UnknownNode, &unknown.to_string());
     }
+    debug_assert!(selected.len() <= MAX_SELECTION_CANDIDATES);
     state.selected = selected;
     state.focused = state.selected.iter().next().copied();
     state.selected_edge = None;
+    debug_assert!(state.focused.is_none_or(|id| state.selected.contains(&id)));
     accepted(vec![NodeGraphIntent::SelectionChanged(
         state.selected.iter().copied().collect(),
     )])
@@ -718,6 +739,8 @@ fn commit_wiring(
     if target_port.direction != PortDirection::Input {
         return rejected(NodeGraphDiagnosticCode::InvalidPort, &target.to_string());
     }
+    debug_assert_eq!(source_generation, generation);
+    debug_assert_eq!(target_port.direction, PortDirection::Input);
     if !graph_accepts {
         return rejected(NodeGraphDiagnosticCode::GraphRejected, "edge");
     }
@@ -739,6 +762,7 @@ fn traverse(
     if let Some(rejection) = check_generation(state, generation) {
         return rejection;
     }
+    debug_assert_eq!(state.snapshot.generation, generation);
     if let NodeGraphSession::Wiring { source, .. } = state.session {
         let source_owner = state.snapshot.port(source).map(|port| port.owner);
         let targets: Vec<_> = state
@@ -755,6 +779,7 @@ fn traverse(
             return rejected(NodeGraphDiagnosticCode::NoTarget, "ports");
         };
         state.focused_port = Some(target);
+        debug_assert_eq!(state.focused_port, Some(target));
         return accepted(vec![]);
     }
     let order = traversal_order(&state.snapshot);
@@ -762,6 +787,7 @@ fn traverse(
         return rejected(NodeGraphDiagnosticCode::NoTarget, "nodes");
     };
     state.focused = Some(next);
+    debug_assert_eq!(state.focused, Some(next));
     if !extend && state.policy.focus_selection == NodeGraphFocusSelectionPolicy::Replace {
         state.selected.clear();
         state.selected.insert(next);
@@ -803,6 +829,8 @@ fn move_selected(
     if state.selected.is_empty() {
         return rejected(NodeGraphDiagnosticCode::NoTarget, "selection");
     }
+    debug_assert_eq!(state.snapshot.generation, generation);
+    debug_assert!(!state.selected.is_empty());
     let intents = state
         .selected
         .iter()
@@ -823,6 +851,7 @@ fn replace_graph(
     if snapshot.generation <= state.snapshot.generation {
         return rejected(NodeGraphDiagnosticCode::StaleGeneration, "snapshot");
     }
+    debug_assert!(snapshot.generation > state.snapshot.generation);
     state.selected.retain(|id| snapshot.node(*id).is_some());
     if state.focused.is_some_and(|id| snapshot.node(id).is_none()) {
         state.focused = state
@@ -861,6 +890,12 @@ fn replace_graph(
         state.focused_port = None;
     }
     state.snapshot = snapshot;
+    debug_assert!(
+        state
+            .selected
+            .iter()
+            .all(|id| state.snapshot.node(*id).is_some())
+    );
     accepted(vec![NodeGraphIntent::SelectionChanged(
         state.selected.iter().copied().collect(),
     )])
@@ -932,7 +967,7 @@ pub enum NodeGraphAction {
 #[must_use]
 pub fn project_nodegraph(state: &NodeGraphInteractionState) -> NodeGraphProjection {
     let traversal = traversal_order(&state.snapshot);
-    let nodes = traversal
+    let nodes: Vec<NodeSemanticProjection> = traversal
         .iter()
         .filter_map(|id| state.snapshot.node(*id))
         .map(|node| {
@@ -953,6 +988,8 @@ pub fn project_nodegraph(state: &NodeGraphInteractionState) -> NodeGraphProjecti
             }
         })
         .collect();
+    debug_assert_eq!(traversal.len(), state.snapshot.nodes.len());
+    debug_assert_eq!(nodes.len(), traversal.len());
     let wiring = match state.session {
         NodeGraphSession::Normal => None,
         NodeGraphSession::Wiring { source, .. } => Some(WiringProjection {
