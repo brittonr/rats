@@ -18,7 +18,14 @@ cd "$ROOT"
 OCTET_DENY_RUSTFLAGS="$(sed -n 's/^DYLINT_RUSTFLAGS = { value = "\(.*\)".*/\1/p' .cargo/config.toml)"
 
 run_octet() {
-  if command -v nix >/dev/null 2>&1; then
+  if [[ "${RATS_USE_NIX:-0}" != "1" ]] && command -v nu >/dev/null 2>&1 && [[ -f "$ROOT/tools/mantle_shell.nu" ]]; then
+    nu "$ROOT/tools/mantle_shell.nu" --repo-root "$ROOT" --profile ratcore --exec env \
+      CARGO_TARGET_DIR="$TARGET_ROOT" \
+      DYLINT_RUSTFLAGS="$OCTET_DENY_RUSTFLAGS" \
+      RUSTC_WRAPPER= \
+      RUSTC_WORKSPACE_WRAPPER= \
+      cargo-octet check --output-format json --artifact-dir "$ARTIFACT_DIR"
+  elif command -v nix >/dev/null 2>&1; then
     nix develop ./ratcore -c env \
       CARGO_TARGET_DIR="$TARGET_ROOT" \
       DYLINT_RUSTFLAGS="$OCTET_DENY_RUSTFLAGS" \
