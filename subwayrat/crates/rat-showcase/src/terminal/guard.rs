@@ -76,73 +76,118 @@ impl CleanupReport {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AcquiredCapability {
+    RawMode,
+    AlternateScreen,
+    HiddenCursor,
+    MouseCapture,
+}
+
+impl AcquiredCapability {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::RawMode => "raw mode",
+            Self::AlternateScreen => "alternate screen",
+            Self::HiddenCursor => "cursor",
+            Self::MouseCapture => "mouse capture",
+        }
+    }
+
+    fn acquire<O: LifecycleOps>(self, ops: &mut O) -> std::io::Result<()> {
+        match self {
+            Self::RawMode => ops.enable_raw_mode(),
+            Self::AlternateScreen => ops.enter_alternate_screen(),
+            Self::HiddenCursor => ops.hide_cursor(),
+            Self::MouseCapture => ops.enable_mouse_capture(),
+        }
+    }
+
+    fn release<O: LifecycleOps>(self, ops: &mut O) -> std::io::Result<()> {
+        match self {
+            Self::RawMode => ops.disable_raw_mode(),
+            Self::AlternateScreen => ops.leave_alternate_screen(),
+            Self::HiddenCursor => ops.show_cursor(),
+            Self::MouseCapture => ops.disable_mouse_capture(),
+        }
+    }
+}
+
+/// Fixed-capacity LIFO acquisition stack guaranteeing reverse-order restoration by construction.
+#[derive(Debug, Default)]
+struct CapabilityStack {
+    slots: [Option<AcquiredCapability>; CAPABILITY_COUNT],
+    len: usize,
+}
+
+impl CapabilityStack {
+    fn contains(&self, capability: AcquiredCapability) -> bool {
+        self.slots[..self.len].contains(&Some(capability))
+    }
+
+    fn push(&mut self, capability: AcquiredCapability) {
+        if self.contains(capability) {
+            return;
+        }
+        debug_assert!(self.len < CAPABILITY_COUNT);
+        if self.len < CAPABILITY_COUNT {
+            self.slots[self.len] = Some(capability);
+            self.len += 1;
+        }
+    }
+
+    fn pop(&mut self) -> Option<AcquiredCapability> {
+        if self.len == 0 {
+            return None;
+        }
+        self.len -= 1;
+        self.slots[self.len].take()
+    }
+}
+
 pub(super) struct LifecycleGuard<O: LifecycleOps> {
     ops: O,
-    has_raw_mode: bool,
-    has_alternate_screen: bool,
-    is_cursor_hidden: bool,
-    has_mouse_capture: bool,
+    acquired: CapabilityStack,
 }
 
 impl<O: LifecycleOps> LifecycleGuard<O> {
     pub(super) fn new(ops: O) -> Self {
         Self {
             ops,
-            has_raw_mode: false,
-            has_alternate_screen: false,
-            is_cursor_hidden: false,
-            has_mouse_capture: false,
+            acquired: CapabilityStack::default(),
         }
     }
 
-    pub(super) fn acquire_raw_mode(&mut self) -> std::io::Result<()> {
-        self.ops.enable_raw_mode()?;
-        self.has_raw_mode = true;
+    fn acquire(&mut self, capability: AcquiredCapability) -> std::io::Result<()> {
+        if self.acquired.contains(capability) {
+            return Ok(());
+        }
+        capability.acquire(&mut self.ops)?;
+        self.acquired.push(capability);
         Ok(())
+    }
+
+    pub(super) fn acquire_raw_mode(&mut self) -> std::io::Result<()> {
+        self.acquire(AcquiredCapability::RawMode)
     }
 
     pub(super) fn acquire_alternate_screen(&mut self) -> std::io::Result<()> {
-        self.ops.enter_alternate_screen()?;
-        self.has_alternate_screen = true;
-        Ok(())
+        self.acquire(AcquiredCapability::AlternateScreen)
     }
 
     pub(super) fn acquire_hidden_cursor(&mut self) -> std::io::Result<()> {
-        self.ops.hide_cursor()?;
-        self.is_cursor_hidden = true;
-        Ok(())
+        self.acquire(AcquiredCapability::HiddenCursor)
     }
 
     pub(super) fn acquire_mouse_capture(&mut self) -> std::io::Result<()> {
-        self.ops.enable_mouse_capture()?;
-        self.has_mouse_capture = true;
-        Ok(())
+        self.acquire(AcquiredCapability::MouseCapture)
     }
 
     pub(super) fn cleanup(&mut self) -> CleanupReport {
         let mut report = CleanupReport::default();
-        if self.has_mouse_capture {
-            self.has_mouse_capture = false;
-            if let Err(error) = self.ops.disable_mouse_capture() {
-                report.push("mouse capture", error);
-            }
-        }
-        if self.is_cursor_hidden {
-            self.is_cursor_hidden = false;
-            if let Err(error) = self.ops.show_cursor() {
-                report.push("cursor", error);
-            }
-        }
-        if self.has_alternate_screen {
-            self.has_alternate_screen = false;
-            if let Err(error) = self.ops.leave_alternate_screen() {
-                report.push("alternate screen", error);
-            }
-        }
-        if self.has_raw_mode {
-            self.has_raw_mode = false;
-            if let Err(error) = self.ops.disable_raw_mode() {
-                report.push("raw mode", error);
+        while let Some(capability) = self.acquired.pop() {
+            if let Err(error) = capability.release(&mut self.ops) {
+                report.push(capability.label(), error);
             }
         }
         report

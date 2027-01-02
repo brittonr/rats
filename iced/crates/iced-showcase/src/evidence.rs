@@ -379,7 +379,7 @@ fn validate_native_record(root: &Path, issues: &mut Vec<IcedEvidenceIssue>) {
     for (path, backend) in NATIVE_RECEIPTS {
         match read_native_smoke_receipt(root.join(path)) {
             Ok(receipt)
-                if receipt.status == NativeSmokeStatus::Pass
+                if receipt.status() == NativeSmokeStatus::Pass
                     && receipt.backend == backend
                     && validate_native_smoke_receipt(&receipt).is_empty() => {}
             Ok(receipt) => issues.push(evidence_issue(
@@ -387,10 +387,10 @@ fn validate_native_record(root: &Path, issues: &mut Vec<IcedEvidenceIssue>) {
                 path,
                 format!(
                     "native receipt is not a passing {backend} run: status={:?} backend={} stage={} diagnostic={} issues={:?}",
-                    receipt.status,
+                    receipt.status(),
                     receipt.backend,
-                    receipt.stage,
-                    receipt.diagnostic.as_deref().unwrap_or("none"),
+                    receipt.stage(),
+                    receipt.diagnostic().unwrap_or("none"),
                     validate_native_smoke_receipt(&receipt)
                 ),
             )),

@@ -257,6 +257,251 @@ impl GpuStage {
     }
 }
 
+/// Partial evidence preserved when a GPU smoke run fails mid-sequence.
+#[derive(Debug, Clone)]
+struct FailedGpuEvidence {
+    reached_stage: GpuStage,
+    failed_stage: String,
+    diagnostic: String,
+    graphics: Option<AdapterIdentity>,
+    orbit_applied: bool,
+    zoom_applied: bool,
+    resize_applied: bool,
+    device_loss: Option<DeviceLossEvidence>,
+    intervals: Vec<u64>,
+}
+
+/// Per-stage payload enum making illegal GPU smoke state combinations unrepresentable.
+#[derive(Debug)]
+enum GpuRunPhase {
+    WaitingAdapter,
+    Warmup {
+        graphics: AdapterIdentity,
+        frames: u32,
+    },
+    Orbit {
+        graphics: AdapterIdentity,
+        steps: u8,
+        applied: bool,
+    },
+    Zoom {
+        graphics: AdapterIdentity,
+        orbit_applied: bool,
+        steps: u8,
+        applied: bool,
+    },
+    ResizeSmall {
+        graphics: AdapterIdentity,
+        orbit_applied: bool,
+        zoom_applied: bool,
+        wait_frames: u32,
+    },
+    ResizeBack {
+        graphics: AdapterIdentity,
+        orbit_applied: bool,
+        zoom_applied: bool,
+        wait_frames: u32,
+    },
+    Drill {
+        graphics: AdapterIdentity,
+        orbit_applied: bool,
+        zoom_applied: bool,
+        resize_applied: bool,
+    },
+    Timing {
+        graphics: AdapterIdentity,
+        orbit_applied: bool,
+        zoom_applied: bool,
+        resize_applied: bool,
+        device_loss: DeviceLossEvidence,
+        last_frame: Option<Instant>,
+        intervals: Vec<u64>,
+    },
+    Complete {
+        graphics: AdapterIdentity,
+        orbit_applied: bool,
+        zoom_applied: bool,
+        resize_applied: bool,
+        device_loss: DeviceLossEvidence,
+        intervals: Vec<u64>,
+    },
+    Failed(Box<FailedGpuEvidence>),
+}
+
+impl GpuRunPhase {
+    const fn stage(&self) -> GpuStage {
+        match self {
+            Self::WaitingAdapter => GpuStage::WaitingAdapter,
+            Self::Warmup { .. } => GpuStage::Warmup,
+            Self::Orbit { .. } => GpuStage::Orbit,
+            Self::Zoom { .. } => GpuStage::Zoom,
+            Self::ResizeSmall { .. } => GpuStage::ResizeSmall,
+            Self::ResizeBack { .. } => GpuStage::ResizeBack,
+            Self::Drill { .. } => GpuStage::Drill,
+            Self::Timing { .. } => GpuStage::Timing,
+            Self::Complete { .. } => GpuStage::Complete,
+            Self::Failed(evidence) => evidence.reached_stage,
+        }
+    }
+
+    fn graphics(&self) -> Option<&AdapterIdentity> {
+        match self {
+            Self::WaitingAdapter => None,
+            Self::Warmup { graphics, .. }
+            | Self::Orbit { graphics, .. }
+            | Self::Zoom { graphics, .. }
+            | Self::ResizeSmall { graphics, .. }
+            | Self::ResizeBack { graphics, .. }
+            | Self::Drill { graphics, .. }
+            | Self::Timing { graphics, .. }
+            | Self::Complete { graphics, .. } => Some(graphics),
+            Self::Failed(evidence) => evidence.graphics.as_ref(),
+        }
+    }
+
+    fn into_failed(self, failed_stage: String, diagnostic: String) -> Self {
+        match self {
+            Self::Failed(existing) => Self::Failed(existing),
+            Self::WaitingAdapter => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::WaitingAdapter,
+                failed_stage,
+                diagnostic,
+                graphics: None,
+                orbit_applied: false,
+                zoom_applied: false,
+                resize_applied: false,
+                device_loss: None,
+                intervals: Vec::new(),
+            })),
+            Self::Warmup { graphics, .. } => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::Warmup,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied: false,
+                zoom_applied: false,
+                resize_applied: false,
+                device_loss: None,
+                intervals: Vec::new(),
+            })),
+            Self::Orbit {
+                graphics, applied, ..
+            } => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::Orbit,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied: applied,
+                zoom_applied: false,
+                resize_applied: false,
+                device_loss: None,
+                intervals: Vec::new(),
+            })),
+            Self::Zoom {
+                graphics,
+                orbit_applied,
+                applied,
+                ..
+            } => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::Zoom,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied,
+                zoom_applied: applied,
+                resize_applied: false,
+                device_loss: None,
+                intervals: Vec::new(),
+            })),
+            Self::ResizeSmall {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                ..
+            } => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::ResizeSmall,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied,
+                zoom_applied,
+                resize_applied: false,
+                device_loss: None,
+                intervals: Vec::new(),
+            })),
+            Self::ResizeBack {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                ..
+            } => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::ResizeBack,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied,
+                zoom_applied,
+                resize_applied: false,
+                device_loss: None,
+                intervals: Vec::new(),
+            })),
+            Self::Drill {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+            } => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::Drill,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss: None,
+                intervals: Vec::new(),
+            })),
+            Self::Timing {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss,
+                intervals,
+                ..
+            } => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::Timing,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss: Some(device_loss),
+                intervals,
+            })),
+            Self::Complete {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss,
+                intervals,
+            } => Self::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::Complete,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss: Some(device_loss),
+                intervals,
+            })),
+        }
+    }
+}
+
 /// Deterministic windowed GPU smoke state machine.
 ///
 /// The application feeds every redraw timestamp and every observed resize; the
@@ -264,20 +509,8 @@ impl GpuStage {
 /// is visible in the receipt instead of being guessed.
 #[derive(Debug)]
 pub struct GpuSmokeRun {
-    stage: GpuStage,
-    warmup_frames: u32,
-    orbit_steps: u8,
-    zoom_steps: u8,
-    resize_frames: u32,
+    phase: GpuRunPhase,
     observed_sizes: Vec<(f32, f32)>,
-    last_frame: Option<Instant>,
-    intervals: Vec<u64>,
-    orbit_applied: bool,
-    zoom_applied: bool,
-    resize_applied: bool,
-    graphics: Option<AdapterIdentity>,
-    device_loss: Option<DeviceLossEvidence>,
-    failure: Option<(String, String)>,
 }
 
 impl Default for GpuSmokeRun {
@@ -291,29 +524,33 @@ impl GpuSmokeRun {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            stage: GpuStage::WaitingAdapter,
-            warmup_frames: 0,
-            orbit_steps: 0,
-            zoom_steps: 0,
-            resize_frames: 0,
+            phase: GpuRunPhase::WaitingAdapter,
             observed_sizes: Vec::new(),
-            last_frame: None,
-            intervals: Vec::new(),
-            orbit_applied: false,
-            zoom_applied: false,
-            resize_applied: false,
-            graphics: None,
-            device_loss: None,
-            failure: None,
         }
     }
 
     /// Records the compositor's adapter identity.
     pub fn set_graphics(&mut self, graphics: AdapterIdentity) {
-        if self.stage == GpuStage::WaitingAdapter {
-            self.failure = tiny_skia_failure(&graphics);
-            self.graphics = Some(graphics);
-            self.stage = GpuStage::Warmup;
+        if !matches!(self.phase, GpuRunPhase::WaitingAdapter) {
+            return;
+        }
+        if let Some((failed_stage, diagnostic)) = tiny_skia_failure(&graphics) {
+            self.phase = GpuRunPhase::Failed(Box::new(FailedGpuEvidence {
+                reached_stage: GpuStage::Warmup,
+                failed_stage,
+                diagnostic,
+                graphics: Some(graphics),
+                orbit_applied: false,
+                zoom_applied: false,
+                resize_applied: false,
+                device_loss: None,
+                intervals: Vec::new(),
+            }));
+        } else {
+            self.phase = GpuRunPhase::Warmup {
+                graphics,
+                frames: 0,
+            };
         }
     }
 
@@ -322,53 +559,99 @@ impl GpuSmokeRun {
         if self.observed_sizes.last() != Some(&(width, height)) {
             self.observed_sizes.push((width, height));
         }
-        match self.stage {
-            GpuStage::ResizeSmall if close_to((width, height), RESIZE_SMALL) => {
-                self.resize_frames = 0;
-                self.stage = GpuStage::ResizeBack;
-            }
-            GpuStage::ResizeBack if close_to((width, height), RESIZE_RESTORED) => {
-                self.resize_applied = true;
-                self.resize_frames = 0;
-                self.stage = GpuStage::Drill;
-            }
-            _ => {}
-        }
+        let next = match std::mem::replace(&mut self.phase, GpuRunPhase::WaitingAdapter) {
+            GpuRunPhase::ResizeSmall {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                ..
+            } if close_to((width, height), RESIZE_SMALL) => GpuRunPhase::ResizeBack {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                wait_frames: 0,
+            },
+            GpuRunPhase::ResizeBack {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                ..
+            } if close_to((width, height), RESIZE_RESTORED) => GpuRunPhase::Drill {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied: true,
+            },
+            other => other,
+        };
+        self.phase = next;
     }
 
     /// Records whether the production renderer accepted the two orbit inputs.
     pub fn record_orbit(&mut self, moved: bool) {
-        self.orbit_applied |= moved;
+        match &mut self.phase {
+            GpuRunPhase::Orbit { applied, .. } => *applied |= moved,
+            GpuRunPhase::Zoom { orbit_applied, .. } => *orbit_applied |= moved,
+            _ => {}
+        }
     }
 
     /// Records whether the production renderer accepted the two zoom inputs.
     pub fn record_zoom(&mut self, moved: bool) {
-        self.zoom_applied |= moved;
+        match &mut self.phase {
+            GpuRunPhase::Zoom { applied, .. } => *applied |= moved,
+            GpuRunPhase::ResizeSmall { zoom_applied, .. } => *zoom_applied |= moved,
+            _ => {}
+        }
     }
 
     /// Records the device-loss drill result.
     pub fn record_device_loss(&mut self, evidence: DeviceLossEvidence) {
-        if evidence.result == "pass" {
-            self.device_loss = Some(evidence);
-            self.last_frame = None;
-            self.stage = GpuStage::Timing;
-        } else {
-            self.failure = Some((
-                "device-loss".to_string(),
-                "the replacement device did not draw the scene".to_string(),
-            ));
-        }
+        let phase = std::mem::replace(&mut self.phase, GpuRunPhase::WaitingAdapter);
+        self.phase = match phase {
+            GpuRunPhase::Drill {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+            } => {
+                if evidence.result == "pass" {
+                    GpuRunPhase::Timing {
+                        graphics,
+                        orbit_applied,
+                        zoom_applied,
+                        resize_applied,
+                        device_loss: evidence,
+                        last_frame: None,
+                        intervals: Vec::with_capacity(GPU_SMOKE_TIMING_SAMPLES),
+                    }
+                } else {
+                    GpuRunPhase::Drill {
+                        graphics,
+                        orbit_applied,
+                        zoom_applied,
+                        resize_applied,
+                    }
+                    .into_failed(
+                        "device-loss".to_string(),
+                        "the replacement device did not draw the scene".to_string(),
+                    )
+                }
+            }
+            other => other,
+        };
     }
 
     /// Records a failed stage so the receipt names it instead of claiming a pass.
     pub fn fail(&mut self, stage: GpuStage, diagnostic: impl Into<String>) {
-        self.failure = Some((stage.label().to_string(), diagnostic.into()));
+        let phase = std::mem::replace(&mut self.phase, GpuRunPhase::WaitingAdapter);
+        self.phase = phase.into_failed(stage.label().to_string(), diagnostic.into());
     }
 
     /// Current stage.
     #[must_use]
     pub const fn stage(&self) -> GpuStage {
-        self.stage
+        self.phase.stage()
     }
 
     /// Observed logical sizes.
@@ -380,31 +663,39 @@ impl GpuSmokeRun {
     /// Adapter label for the mounted view, once the compositor reported it.
     #[must_use]
     pub fn graphics_label(&self) -> Option<String> {
-        self.graphics
-            .as_ref()
+        self.phase
+            .graphics()
             .map(|graphics| format!("{}/{}", graphics.adapter, graphics.backend))
     }
 
     /// Advances on one redraw timestamp and returns the next application action.
     pub fn on_frame(&mut self, at: Instant) -> GpuFrameAction {
-        if self.failure.is_some() {
-            return GpuFrameAction::Finish;
-        }
-        let interval = self
-            .last_frame
-            .replace(at)
-            .map(|previous| at.saturating_duration_since(previous));
-        match self.stage {
-            GpuStage::WaitingAdapter => GpuFrameAction::Redraw,
-            GpuStage::Warmup => {
-                self.warmup_frames = self.warmup_frames.saturating_add(1);
-                if self.warmup_frames >= WARMUP_FRAMES {
-                    self.stage = GpuStage::Orbit;
-                }
-                GpuFrameAction::Redraw
+        let phase = std::mem::replace(&mut self.phase, GpuRunPhase::WaitingAdapter);
+        let (next_phase, action) = match phase {
+            GpuRunPhase::Failed(evidence) => (GpuRunPhase::Failed(evidence), GpuFrameAction::Finish),
+            GpuRunPhase::WaitingAdapter => (GpuRunPhase::WaitingAdapter, GpuFrameAction::Redraw),
+            GpuRunPhase::Warmup { graphics, frames } => {
+                let next_frames = frames.saturating_add(1);
+                let next = if next_frames >= WARMUP_FRAMES {
+                    GpuRunPhase::Orbit {
+                        graphics,
+                        steps: 0,
+                        applied: false,
+                    }
+                } else {
+                    GpuRunPhase::Warmup {
+                        graphics,
+                        frames: next_frames,
+                    }
+                };
+                (next, GpuFrameAction::Redraw)
             }
-            GpuStage::Orbit => {
-                let action = if self.orbit_steps == 0 {
+            GpuRunPhase::Orbit {
+                graphics,
+                steps,
+                applied,
+            } => {
+                let action = if steps == 0 {
                     GpuFrameAction::Orbit {
                         yaw_delta: -0.08,
                         pitch_delta: 0.0,
@@ -415,73 +706,220 @@ impl GpuSmokeRun {
                         pitch_delta: 0.0,
                     }
                 };
-                self.orbit_steps = self.orbit_steps.saturating_add(1);
-                if self.orbit_steps >= 2 {
-                    self.stage = GpuStage::Zoom;
-                }
-                action
+                let next_steps = steps.saturating_add(1);
+                let next = if next_steps >= 2 {
+                    GpuRunPhase::Zoom {
+                        graphics,
+                        orbit_applied: applied,
+                        steps: 0,
+                        applied: false,
+                    }
+                } else {
+                    GpuRunPhase::Orbit {
+                        graphics,
+                        steps: next_steps,
+                        applied,
+                    }
+                };
+                (next, action)
             }
-            GpuStage::Zoom => {
-                let action = if self.zoom_steps == 0 {
+            GpuRunPhase::Zoom {
+                graphics,
+                orbit_applied,
+                steps,
+                applied,
+            } => {
+                let action = if steps == 0 {
                     GpuFrameAction::Zoom { factor: 0.9 }
                 } else {
                     GpuFrameAction::Zoom { factor: 1.1 }
                 };
-                self.zoom_steps = self.zoom_steps.saturating_add(1);
-                if self.zoom_steps >= 2 {
-                    self.resize_frames = 0;
-                    self.stage = GpuStage::ResizeSmall;
-                }
-                action
-            }
-            GpuStage::ResizeSmall => {
-                self.resize_frames = self.resize_frames.saturating_add(1);
-                if self.resize_frames == 1 || self.resize_frames.is_multiple_of(RESIZE_RETRY_FRAMES) {
-                    GpuFrameAction::Resize {
-                        width: RESIZE_SMALL.0,
-                        height: RESIZE_SMALL.1,
+                let next_steps = steps.saturating_add(1);
+                let next = if next_steps >= 2 {
+                    GpuRunPhase::ResizeSmall {
+                        graphics,
+                        orbit_applied,
+                        zoom_applied: applied,
+                        wait_frames: 0,
                     }
-                } else if self.resize_frames > RESIZE_FRAME_BUDGET {
-                    self.fail(
-                        GpuStage::ResizeSmall,
-                        "the window manager did not report the requested small size",
-                    );
-                    GpuFrameAction::Finish
                 } else {
-                    GpuFrameAction::Redraw
-                }
-            }
-            GpuStage::ResizeBack => {
-                self.resize_frames = self.resize_frames.saturating_add(1);
-                if self.resize_frames == 1 || self.resize_frames.is_multiple_of(RESIZE_RETRY_FRAMES) {
-                    GpuFrameAction::Resize {
-                        width: RESIZE_RESTORED.0,
-                        height: RESIZE_RESTORED.1,
+                    GpuRunPhase::Zoom {
+                        graphics,
+                        orbit_applied,
+                        steps: next_steps,
+                        applied,
                     }
-                } else if self.resize_frames > RESIZE_FRAME_BUDGET {
-                    self.fail(
-                        GpuStage::ResizeBack,
-                        "the window manager did not report the restored size",
-                    );
-                    GpuFrameAction::Finish
+                };
+                (next, action)
+            }
+            GpuRunPhase::ResizeSmall {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                wait_frames,
+            } => {
+                let next_frames = wait_frames.saturating_add(1);
+                if next_frames == 1 || next_frames.is_multiple_of(RESIZE_RETRY_FRAMES) {
+                    (
+                        GpuRunPhase::ResizeSmall {
+                            graphics,
+                            orbit_applied,
+                            zoom_applied,
+                            wait_frames: next_frames,
+                        },
+                        GpuFrameAction::Resize {
+                            width: RESIZE_SMALL.0,
+                            height: RESIZE_SMALL.1,
+                        },
+                    )
+                } else if next_frames > RESIZE_FRAME_BUDGET {
+                    (
+                        GpuRunPhase::ResizeSmall {
+                            graphics,
+                            orbit_applied,
+                            zoom_applied,
+                            wait_frames: next_frames,
+                        }
+                        .into_failed(
+                            GpuStage::ResizeSmall.label().to_string(),
+                            "the window manager did not report the requested small size"
+                                .to_string(),
+                        ),
+                        GpuFrameAction::Finish,
+                    )
                 } else {
-                    GpuFrameAction::Redraw
+                    (
+                        GpuRunPhase::ResizeSmall {
+                            graphics,
+                            orbit_applied,
+                            zoom_applied,
+                            wait_frames: next_frames,
+                        },
+                        GpuFrameAction::Redraw,
+                    )
                 }
             }
-            GpuStage::Drill => GpuFrameAction::Drill,
-            GpuStage::Timing => {
-                if let Some(interval) = interval {
-                    self.intervals.push(u64::try_from(interval.as_micros()).unwrap_or(u64::MAX));
-                }
-                if self.intervals.len() >= GPU_SMOKE_TIMING_SAMPLES {
-                    self.stage = GpuStage::Complete;
-                    GpuFrameAction::Finish
+            GpuRunPhase::ResizeBack {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                wait_frames,
+            } => {
+                let next_frames = wait_frames.saturating_add(1);
+                if next_frames == 1 || next_frames.is_multiple_of(RESIZE_RETRY_FRAMES) {
+                    (
+                        GpuRunPhase::ResizeBack {
+                            graphics,
+                            orbit_applied,
+                            zoom_applied,
+                            wait_frames: next_frames,
+                        },
+                        GpuFrameAction::Resize {
+                            width: RESIZE_RESTORED.0,
+                            height: RESIZE_RESTORED.1,
+                        },
+                    )
+                } else if next_frames > RESIZE_FRAME_BUDGET {
+                    (
+                        GpuRunPhase::ResizeBack {
+                            graphics,
+                            orbit_applied,
+                            zoom_applied,
+                            wait_frames: next_frames,
+                        }
+                        .into_failed(
+                            GpuStage::ResizeBack.label().to_string(),
+                            "the window manager did not report the restored size".to_string(),
+                        ),
+                        GpuFrameAction::Finish,
+                    )
                 } else {
-                    GpuFrameAction::Redraw
+                    (
+                        GpuRunPhase::ResizeBack {
+                            graphics,
+                            orbit_applied,
+                            zoom_applied,
+                            wait_frames: next_frames,
+                        },
+                        GpuFrameAction::Redraw,
+                    )
                 }
             }
-            GpuStage::Complete => GpuFrameAction::Finish,
-        }
+            GpuRunPhase::Drill {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+            } => (
+                GpuRunPhase::Drill {
+                    graphics,
+                    orbit_applied,
+                    zoom_applied,
+                    resize_applied,
+                },
+                GpuFrameAction::Drill,
+            ),
+            GpuRunPhase::Timing {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss,
+                mut last_frame,
+                mut intervals,
+            } => {
+                if let Some(previous) = last_frame.replace(at) {
+                    let delta = at.saturating_duration_since(previous);
+                    intervals.push(u64::try_from(delta.as_micros()).unwrap_or(u64::MAX));
+                }
+                if intervals.len() >= GPU_SMOKE_TIMING_SAMPLES {
+                    (
+                        GpuRunPhase::Complete {
+                            graphics,
+                            orbit_applied,
+                            zoom_applied,
+                            resize_applied,
+                            device_loss,
+                            intervals,
+                        },
+                        GpuFrameAction::Finish,
+                    )
+                } else {
+                    (
+                        GpuRunPhase::Timing {
+                            graphics,
+                            orbit_applied,
+                            zoom_applied,
+                            resize_applied,
+                            device_loss,
+                            last_frame,
+                            intervals,
+                        },
+                        GpuFrameAction::Redraw,
+                    )
+                }
+            }
+            GpuRunPhase::Complete {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss,
+                intervals,
+            } => (
+                GpuRunPhase::Complete {
+                    graphics,
+                    orbit_applied,
+                    zoom_applied,
+                    resize_applied,
+                    device_loss,
+                    intervals,
+                },
+                GpuFrameAction::Finish,
+            ),
+        };
+        self.phase = next_phase;
+        action
     }
 
     /// Builds the receipt from the state machine and live renderer counters.
@@ -493,24 +931,186 @@ impl GpuSmokeRun {
         present_mode: &str,
     ) -> GpuSmokeReceipt {
         let stats = splat.stats();
-        let failure = self.failure.clone();
-        let complete = self.stage == GpuStage::Complete;
+        let (
+            status,
+            stage,
+            graphics,
+            orbit_applied,
+            zoom_applied,
+            resize_applied,
+            device_loss,
+            intervals,
+            exit_reason,
+            diagnostic,
+        ) = match &self.phase {
+            GpuRunPhase::WaitingAdapter => (
+                "fail",
+                GpuStage::WaitingAdapter.label().to_string(),
+                None,
+                false,
+                false,
+                false,
+                None,
+                Vec::new(),
+                "gpu-smoke-failed",
+                None,
+            ),
+            GpuRunPhase::Warmup { graphics, .. } => (
+                "fail",
+                GpuStage::Warmup.label().to_string(),
+                Some(graphics.clone()),
+                false,
+                false,
+                false,
+                None,
+                Vec::new(),
+                "gpu-smoke-failed",
+                None,
+            ),
+            GpuRunPhase::Orbit {
+                graphics, applied, ..
+            } => (
+                "fail",
+                GpuStage::Orbit.label().to_string(),
+                Some(graphics.clone()),
+                *applied,
+                false,
+                false,
+                None,
+                Vec::new(),
+                "gpu-smoke-failed",
+                None,
+            ),
+            GpuRunPhase::Zoom {
+                graphics,
+                orbit_applied,
+                applied,
+                ..
+            } => (
+                "fail",
+                GpuStage::Zoom.label().to_string(),
+                Some(graphics.clone()),
+                *orbit_applied,
+                *applied,
+                false,
+                None,
+                Vec::new(),
+                "gpu-smoke-failed",
+                None,
+            ),
+            GpuRunPhase::ResizeSmall {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                ..
+            } => (
+                "fail",
+                GpuStage::ResizeSmall.label().to_string(),
+                Some(graphics.clone()),
+                *orbit_applied,
+                *zoom_applied,
+                false,
+                None,
+                Vec::new(),
+                "gpu-smoke-failed",
+                None,
+            ),
+            GpuRunPhase::ResizeBack {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                ..
+            } => (
+                "fail",
+                GpuStage::ResizeBack.label().to_string(),
+                Some(graphics.clone()),
+                *orbit_applied,
+                *zoom_applied,
+                false,
+                None,
+                Vec::new(),
+                "gpu-smoke-failed",
+                None,
+            ),
+            GpuRunPhase::Drill {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+            } => (
+                "fail",
+                GpuStage::Drill.label().to_string(),
+                Some(graphics.clone()),
+                *orbit_applied,
+                *zoom_applied,
+                *resize_applied,
+                None,
+                Vec::new(),
+                "gpu-smoke-failed",
+                None,
+            ),
+            GpuRunPhase::Timing {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss,
+                intervals,
+                ..
+            } => (
+                "fail",
+                GpuStage::Timing.label().to_string(),
+                Some(graphics.clone()),
+                *orbit_applied,
+                *zoom_applied,
+                *resize_applied,
+                Some(device_loss.clone()),
+                intervals.clone(),
+                "gpu-smoke-failed",
+                None,
+            ),
+            GpuRunPhase::Complete {
+                graphics,
+                orbit_applied,
+                zoom_applied,
+                resize_applied,
+                device_loss,
+                intervals,
+            } => (
+                "pass",
+                GpuStage::Complete.label().to_string(),
+                Some(graphics.clone()),
+                *orbit_applied,
+                *zoom_applied,
+                *resize_applied,
+                Some(device_loss.clone()),
+                intervals.clone(),
+                "gpu-smoke-complete",
+                None,
+            ),
+            GpuRunPhase::Failed(evidence) => (
+                "fail",
+                evidence.failed_stage.clone(),
+                evidence.graphics.clone(),
+                evidence.orbit_applied,
+                evidence.zoom_applied,
+                evidence.resize_applied,
+                evidence.device_loss.clone(),
+                evidence.intervals.clone(),
+                "gpu-smoke-failed",
+                Some(evidence.diagnostic.clone()),
+            ),
+        };
         GpuSmokeReceipt {
             schema: GPU_SMOKE_SCHEMA.to_string(),
-            status: if complete && failure.is_none() {
-                "pass".to_string()
-            } else {
-                "fail".to_string()
-            },
-            stage: failure
-                .as_ref()
-                .map_or_else(|| self.stage.label().to_string(), |(stage, _)| stage.clone()),
+            status: status.to_string(),
+            stage,
             target: crate::TARGET_TRIPLE.to_string(),
             iced_version: crate::ICED_VERSION.to_string(),
             gpu_path: iced_splat::gpu_path().unwrap_or("none").to_string(),
             window_backend: window_backend.to_string(),
             present_mode: present_mode.to_string(),
-            graphics: self.graphics.clone(),
+            graphics,
             initial_size: INITIAL_SIZE,
             observed_sizes: self.observed_sizes.clone(),
             splats: u32::try_from(GPU_SMOKE_SPLATS).unwrap_or(u32::MAX),
@@ -518,18 +1118,14 @@ impl GpuSmokeRun {
             packs: stats.packs,
             worker_sorts: stats.worker_sorts,
             camera_changes: splat.camera_changes(),
-            orbit_applied: self.orbit_applied,
-            zoom_applied: self.zoom_applied,
-            resize_applied: self.resize_applied,
+            orbit_applied,
+            zoom_applied,
+            resize_applied,
             draws: splat.draws(),
-            device_loss: self.device_loss.clone(),
-            frame_intervals: FrameIntervals::from_samples(self.intervals.clone()),
-            exit_reason: if complete && failure.is_none() {
-                "gpu-smoke-complete".to_string()
-            } else {
-                "gpu-smoke-failed".to_string()
-            },
-            diagnostic: failure.map(|(_, diagnostic)| diagnostic),
+            device_loss,
+            frame_intervals: FrameIntervals::from_samples(intervals),
+            exit_reason: exit_reason.to_string(),
+            diagnostic,
         }
     }
 }
@@ -856,16 +1452,10 @@ fn drill_device() -> Result<DrillDevice, String> {
 
 /// Drives one future to completion without a runtime.
 fn pollster<T>(future: impl Future<Output = T>) -> T {
-    use std::sync::Arc;
-    use std::task::{Context, Poll, Wake, Waker};
+    use std::task::{Context, Poll, Waker};
 
-    struct NoopWake;
-    impl Wake for NoopWake {
-        fn wake(self: Arc<Self>) {}
-    }
-
-    let waker = Waker::from(Arc::new(NoopWake));
-    let mut context = Context::from_waker(&waker);
+    let waker = Waker::noop();
+    let mut context = Context::from_waker(waker);
     let mut future = Box::pin(future);
     loop {
         match future.as_mut().poll(&mut context) {
@@ -943,6 +1533,104 @@ mod tests {
             run.observed_sizes(),
             &[(900.0, 650.0), (700.0, 520.0), (900.0, 650.0)]
         );
+    }
+
+    #[test]
+    fn full_stage_progression_reaches_complete_with_valid_receipt_and_json_roundtrip() {
+        let mut run = GpuSmokeRun::new();
+        let mut now = Instant::now();
+        assert_eq!(run.stage(), GpuStage::WaitingAdapter);
+        assert_eq!(run.on_frame(now), GpuFrameAction::Redraw);
+
+        run.set_graphics(AdapterIdentity {
+            backend: "Vulkan".to_string(),
+            adapter: "RADV test device".to_string(),
+        });
+        assert_eq!(run.stage(), GpuStage::Warmup);
+        assert_eq!(run.graphics_label().as_deref(), Some("RADV test device/Vulkan"));
+
+        for _ in 0..WARMUP_FRAMES {
+            now += std::time::Duration::from_millis(16);
+            assert_eq!(run.on_frame(now), GpuFrameAction::Redraw);
+        }
+        assert_eq!(run.stage(), GpuStage::Orbit);
+
+        for _ in 0..2 {
+            now += std::time::Duration::from_millis(16);
+            assert!(matches!(run.on_frame(now), GpuFrameAction::Orbit { .. }));
+            run.record_orbit(true);
+        }
+        assert_eq!(run.stage(), GpuStage::Zoom);
+
+        for _ in 0..2 {
+            now += std::time::Duration::from_millis(16);
+            assert!(matches!(run.on_frame(now), GpuFrameAction::Zoom { .. }));
+            run.record_zoom(true);
+        }
+        assert_eq!(run.stage(), GpuStage::ResizeSmall);
+
+        now += std::time::Duration::from_millis(16);
+        assert_eq!(
+            run.on_frame(now),
+            GpuFrameAction::Resize {
+                width: RESIZE_SMALL.0,
+                height: RESIZE_SMALL.1,
+            }
+        );
+        run.observe_resize(RESIZE_SMALL.0, RESIZE_SMALL.1);
+        assert_eq!(run.stage(), GpuStage::ResizeBack);
+
+        now += std::time::Duration::from_millis(16);
+        assert_eq!(
+            run.on_frame(now),
+            GpuFrameAction::Resize {
+                width: RESIZE_RESTORED.0,
+                height: RESIZE_RESTORED.1,
+            }
+        );
+        run.observe_resize(RESIZE_RESTORED.0, RESIZE_RESTORED.1);
+        assert_eq!(run.stage(), GpuStage::Drill);
+
+        now += std::time::Duration::from_millis(16);
+        assert_eq!(run.on_frame(now), GpuFrameAction::Drill);
+        run.record_device_loss(DeviceLossEvidence {
+            result: "pass".to_string(),
+            scope: "fresh-device-rebuild-same-adapter".to_string(),
+            adapter: "RADV test device".to_string(),
+            backend: "Vulkan".to_string(),
+            first_coverage: 10,
+            recovered_coverage: 10,
+        });
+        assert_eq!(run.stage(), GpuStage::Timing);
+
+        // First timing frame seeds last_frame, next GPU_SMOKE_TIMING_SAMPLES frames record intervals.
+        for sample in 0..=GPU_SMOKE_TIMING_SAMPLES {
+            now += std::time::Duration::from_millis(16);
+            let action = run.on_frame(now);
+            if sample == GPU_SMOKE_TIMING_SAMPLES {
+                assert_eq!(action, GpuFrameAction::Finish);
+            } else {
+                assert_eq!(action, GpuFrameAction::Redraw);
+            }
+        }
+        assert_eq!(run.stage(), GpuStage::Complete);
+
+        let demo = fake_demo();
+        let receipt = run.receipt(&demo, "wayland", "mailbox");
+        assert_eq!(receipt.status, "pass");
+        assert_eq!(receipt.stage, "complete");
+        assert!(receipt.orbit_applied);
+        assert!(receipt.zoom_applied);
+        assert!(receipt.resize_applied);
+        assert!(receipt.device_loss.is_some());
+        assert_eq!(
+            receipt.frame_intervals.map(|intervals| intervals.samples),
+            Some(u32::try_from(GPU_SMOKE_TIMING_SAMPLES).unwrap_or(u32::MAX))
+        );
+        let serialized = serde_json::to_vec(&receipt).expect("serialize gpu receipt");
+        let round_trip: GpuSmokeReceipt =
+            serde_json::from_slice(&serialized).expect("deserialize gpu receipt");
+        assert_eq!(round_trip, receipt);
     }
 
     fn passing_receipt() -> GpuSmokeReceipt {

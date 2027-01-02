@@ -173,23 +173,20 @@ impl InlineRenderer {
         for row in 0..total_height {
             let mut col = 0u16;
             while col < self.width {
-                let current_cell = self.current.cell(ratatui::layout::Position::new(col, row));
+                let Some(cell) = self.current.cell(ratatui::layout::Position::new(col, row)) else {
+                    col = col.saturating_add(1);
+                    continue;
+                };
                 let prev_cell = if row < self.previous.area.height {
                     self.previous.cell(ratatui::layout::Position::new(col, row))
                 } else {
                     None
                 };
 
-                let changed = match (current_cell, prev_cell) {
-                    (Some(c), Some(p)) => c != p,
-                    (Some(_), None) => true,
-                    _ => {
-                        col += 1;
-                        continue;
-                    }
+                let changed = match prev_cell {
+                    Some(prev) => cell != prev,
+                    None => true,
                 };
-
-                let cell = current_cell.unwrap();
                 // A character wider than one cell covers the following cells: the buffer keeps
                 // a blank there, but writing it would land after the character on the terminal
                 // and shift the rest of the row (ratatui's own diff skips those cells too).
