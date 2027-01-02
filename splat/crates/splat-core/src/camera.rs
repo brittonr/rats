@@ -99,15 +99,12 @@ impl Camera {
     }
 
     pub(crate) fn view(&self, width: u32, height: u32) -> Option<View> {
-        if !(self.fov_y_degrees > 0.0 && self.fov_y_degrees < 180.0)
-            || !self.near.is_finite()
-            || !self.far.is_finite()
-            || !self.far.is_finite()
-            || !(self.near > 0.0)
-            || !(self.far > self.near)
-            || width == 0
-            || height == 0
-        {
+        let valid_fov = self.fov_y_degrees > 0.0 && self.fov_y_degrees < 180.0;
+        let valid_clip = self.near.is_finite()
+            && self.far.is_finite()
+            && self.near > 0.0
+            && self.far > self.near;
+        if !valid_fov || !valid_clip || width == 0 || height == 0 {
             return None;
         }
         let position: Vec3 = self.position;
@@ -125,6 +122,8 @@ impl Camera {
         if !focal.is_finite() || focal <= 0.0 {
             return None;
         }
+        debug_assert!(width > 0 && height > 0);
+        debug_assert!(self.far > self.near);
         Some(View {
             position,
             right,
@@ -225,6 +224,7 @@ pub(crate) struct View {
 }
 
 impl View {
+    #[inline]
     pub(crate) fn view_position(&self, world: Vec3) -> Vec3 {
         let relative = math::sub(world, self.position);
         [
@@ -234,11 +234,18 @@ impl View {
         ]
     }
 
+    #[inline]
+    pub(crate) fn view_depth(&self, world: Vec3) -> f32 {
+        let relative = math::sub(world, self.position);
+        math::dot(relative, self.forward)
+    }
+
     pub(crate) fn project(&self, world: Vec3) -> ProjectedPoint {
         let position = self.view_position(world);
         self.project_view_position(position)
     }
 
+    #[inline]
     pub(crate) fn project_view_position(&self, position: Vec3) -> ProjectedPoint {
         let depth = position[2];
         if depth > self.near {
@@ -262,62 +269,73 @@ impl View {
     /// This is the standard EWA Jacobian: rotate the covariance into view
     /// space, apply the perspective Jacobian at the projected centre, and add
     /// the low-pass filter term.
+    #[inline]
     pub(crate) fn project_covariance(
         &self,
         covariance: Mat3,
         view_position: Vec3,
     ) -> Option<[[f32; 2]; 2]> {
+        debug_assert!(self.focal > 0.0);
         let depth = view_position[2];
-        if !(depth > self.near) {
+        if !depth.is_finite() || depth <= self.near {
             return None;
         }
+        debug_assert!(depth > 0.0);
         let rotation_rows = Mat3([self.right, self.up, self.forward]);
         let covariance_view = rotation_rows
             .mul(&covariance)
             .mul(&rotation_rows.transpose());
         let inverse_depth = 1.0 / depth;
         let focal_depth = self.focal * inverse_depth;
-        let jacobian = [
-            [
-                focal_depth,
-                0.0,
-                -focal_depth * view_position[0] * inverse_depth,
-            ],
-            [
-                0.0,
-                focal_depth,
-                -focal_depth * view_position[1] * inverse_depth,
-            ],
+        let j0 = [
+            focal_depth,
+            0.0,
+            -focal_depth * view_position[0] * inverse_depth,
         ];
-        let mut projected = [[0.0_f32; 2]; 2];
-        for row in 0..2 {
-            let left = covariance_view.mul_vec(jacobian[row]);
-            for column in 0..2 {
-                projected[row][column] = math::dot(left, jacobian[column]);
-            }
-        }
-        projected[0][0] += 0.3;
-        projected[1][1] += 0.3;
-        Some(projected)
+        let j1 = [
+            0.0,
+            focal_depth,
+            -focal_depth * view_position[1] * inverse_depth,
+        ];
+        let left0 = covariance_view.mul_vec(j0);
+        let left1 = covariance_view.mul_vec(j1);
+        Some([
+            [math::dot(left0, j0) + 0.3, math::dot(left0, j1)],
+            [math::dot(left1, j0), math::dot(left1, j1) + 0.3],
+        ])
     }
 
+    #[inline]
     pub(crate) fn gaussian_footprint(
         &self,
         position: Vec3,
         scale: Vec3,
         rotation: [f32; 4],
     ) -> Option<GaussianFootprint> {
+        debug_assert!(self.focal > 0.0);
         if !math::is_finite3(position) || !math::is_finite3(scale) {
             return None;
         }
         let view_position = self.view_position(position);
-        if !(view_position[2] > self.near) {
+        if !view_position[2].is_finite() || view_position[2] <= self.near {
             return None;
         }
         let projected = self.project_view_position(view_position);
         if !projected.x.is_finite() || !projected.y.is_finite() {
             return None;
         }
+        self.gaussian_footprint_from_projected(view_position, projected, scale, rotation)
+    }
+
+    #[inline]
+    pub(crate) fn gaussian_footprint_from_projected(
+        &self,
+        view_position: Vec3,
+        projected: ProjectedPoint,
+        scale: Vec3,
+        rotation: [f32; 4],
+    ) -> Option<GaussianFootprint> {
+        debug_assert!(view_position[2] > self.near);
         let covariance = math::gaussian_covariance(scale, math::normalize_quaternion(rotation));
         let projected_covariance = self.project_covariance(covariance, view_position)?;
         let a = projected_covariance[0][0];
@@ -333,11 +351,13 @@ impl View {
         if !largest_eigenvalue.is_finite() || largest_eigenvalue <= 0.0 {
             return None;
         }
+        let radius = 3.0 * largest_eigenvalue.sqrt();
+        debug_assert!(determinant > 1.0e-9);
         Some(GaussianFootprint {
             center: [projected.x, projected.y],
             depth: view_position[2],
             conic: [c / determinant, -b / determinant, a / determinant],
-            radius: 3.0 * largest_eigenvalue.sqrt(),
+            radius,
         })
     }
 }

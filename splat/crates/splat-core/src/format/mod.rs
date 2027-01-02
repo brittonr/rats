@@ -67,6 +67,10 @@ pub fn load_scene(
 /// other ZIPs have no SOG signature. Returns `None` when no signature matches.
 #[must_use]
 pub fn detect_format(bytes: &[u8]) -> Option<SplatFormat> {
+    if bytes.is_empty() {
+        return None;
+    }
+    debug_assert!(!bytes.is_empty());
     if bytes.starts_with(b"ply\n") || bytes.starts_with(b"ply\r\n") {
         return Some(SplatFormat::Ply);
     }
@@ -80,6 +84,7 @@ pub fn detect_format(bytes: &[u8]) -> Option<SplatFormat> {
         .iter()
         .position(|byte| !byte.is_ascii_whitespace())
         .map_or(&[][..], |offset| &bytes[offset..]);
+    debug_assert!(trimmed.len() <= bytes.len());
     for signature in [b"COFF".as_slice(), b"OFF".as_slice(), b"NOFF".as_slice()] {
         if trimmed.starts_with(signature) {
             return Some(SplatFormat::Off);

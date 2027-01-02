@@ -119,7 +119,189 @@ pub const fn select_backend(webgl2_available: bool, context_lost: bool) -> Backe
     }
 }
 
-/// Mount, visibility, capability and context state for one canvas.
+/// Explicit, illegal-state-unrepresentable lifecycle state machine for one
+/// splat canvas.
+///
+/// Replaces the 5-boolean implicit state bag so contradictory combinations
+/// (such as unmounted-yet-active or capability-denied-yet-scheduling) cannot
+/// be represented.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphicsLifecycle {
+    /// WebGL capability is unavailable or denied.
+    CapabilityDenied { context_generation: u64 },
+    /// WebGL context was lost and awaits restoration.
+    ContextLost {
+        context_generation: u64,
+        reduced_motion: bool,
+    },
+    /// Canvas is unmounted or hidden; no rendering may be scheduled.
+    Quiescent {
+        context_generation: u64,
+        reduced_motion: bool,
+    },
+    /// Canvas is mounted and visible with reduced motion enabled.
+    ReducedMotion { context_generation: u64 },
+    /// Canvas is mounted, visible, healthy, and actively scheduling frames.
+    Active { context_generation: u64 },
+}
+
+impl Default for GraphicsLifecycle {
+    fn default() -> Self {
+        Self::Active { context_generation: 1 }
+    }
+}
+
+impl GraphicsLifecycle {
+    /// Creates an initial mounted, visible lifecycle respecting `reduced_motion`.
+    #[must_use]
+    pub const fn new(reduced_motion: bool) -> Self {
+        if reduced_motion {
+            Self::ReducedMotion { context_generation: 1 }
+        } else {
+            Self::Active { context_generation: 1 }
+        }
+    }
+
+    /// Stable token for diagnostics and receipts.
+    #[must_use]
+    pub const fn state(self) -> &'static str {
+        match self {
+            Self::CapabilityDenied { .. } => "capability-denied",
+            Self::ContextLost { .. } => "context-lost",
+            Self::Quiescent { .. } => "quiescent",
+            Self::ReducedMotion { .. } => "reduced-motion",
+            Self::Active { .. } => "normal",
+        }
+    }
+
+    /// Whether a renderer may be scheduled.
+    #[must_use]
+    pub const fn scheduling(self) -> &'static str {
+        match self {
+            Self::Active { .. } => "active",
+            Self::CapabilityDenied { .. }
+            | Self::ContextLost { .. }
+            | Self::Quiescent { .. }
+            | Self::ReducedMotion { .. } => "quiescent",
+        }
+    }
+
+    /// Current context generation counter.
+    #[must_use]
+    pub const fn context_generation(self) -> u64 {
+        match self {
+            Self::CapabilityDenied { context_generation }
+            | Self::ContextLost { context_generation, .. }
+            | Self::Quiescent { context_generation, .. }
+            | Self::ReducedMotion { context_generation }
+            | Self::Active { context_generation } => context_generation,
+        }
+    }
+
+    /// Records a lost WebGL context.
+    pub fn context_lost(&mut self) {
+        *self = match *self {
+            Self::CapabilityDenied { context_generation } => Self::CapabilityDenied { context_generation },
+            Self::ContextLost {
+                context_generation,
+                reduced_motion,
+            } => Self::ContextLost {
+                context_generation,
+                reduced_motion,
+            },
+            Self::Quiescent {
+                context_generation,
+                reduced_motion,
+            } => Self::ContextLost {
+                context_generation,
+                reduced_motion,
+            },
+            Self::ReducedMotion { context_generation } => Self::ContextLost {
+                context_generation,
+                reduced_motion: true,
+            },
+            Self::Active { context_generation } => Self::ContextLost {
+                context_generation,
+                reduced_motion: false,
+            },
+        };
+    }
+
+    /// Records a restored WebGL context and bumps the generation when
+    /// transitioning out of [`Self::ContextLost`].
+    pub fn context_restored(&mut self) {
+        if let Self::ContextLost {
+            context_generation,
+            reduced_motion,
+        } = *self
+        {
+            let next_generation = context_generation.saturating_add(1);
+            *self = if reduced_motion {
+                Self::ReducedMotion {
+                    context_generation: next_generation,
+                }
+            } else {
+                Self::Active {
+                    context_generation: next_generation,
+                }
+            };
+        }
+    }
+
+    /// Marks WebGL capability as denied.
+    pub fn deny_capability(&mut self) {
+        *self = Self::CapabilityDenied {
+            context_generation: self.context_generation(),
+        };
+    }
+
+    /// Unmounts the renderer without claiming a context loss.
+    pub fn cleanup(&mut self) {
+        let reduced_motion = matches!(
+            *self,
+            Self::ReducedMotion { .. }
+                | Self::ContextLost {
+                    reduced_motion: true,
+                    ..
+                }
+                | Self::Quiescent {
+                    reduced_motion: true,
+                    ..
+                }
+        );
+        *self = Self::Quiescent {
+            context_generation: self.context_generation(),
+            reduced_motion,
+        };
+    }
+
+    /// Updates the reduced-motion preference while preserving lifecycle state.
+    pub fn set_reduced_motion(&mut self, reduced_motion: bool) {
+        *self = match *self {
+            Self::CapabilityDenied { context_generation } => Self::CapabilityDenied { context_generation },
+            Self::ContextLost { context_generation, .. } => Self::ContextLost {
+                context_generation,
+                reduced_motion,
+            },
+            Self::Quiescent { context_generation, .. } => Self::Quiescent {
+                context_generation,
+                reduced_motion,
+            },
+            Self::ReducedMotion { context_generation } | Self::Active { context_generation } => {
+                if reduced_motion {
+                    Self::ReducedMotion { context_generation }
+                } else {
+                    Self::Active { context_generation }
+                }
+            }
+        };
+    }
+}
+
+/// Mount, visibility, capability and context snapshot for one canvas.
+///
+/// Retained for backwards-compatible host test construction; delegates all
+/// state classification to the canonical [`GraphicsLifecycle`] enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SplatLifecycle {
     pub mounted: bool,
@@ -143,31 +325,51 @@ impl Default for SplatLifecycle {
     }
 }
 
+impl From<SplatLifecycle> for GraphicsLifecycle {
+    fn from(snapshot: SplatLifecycle) -> Self {
+        snapshot.into_lifecycle()
+    }
+}
+
 impl SplatLifecycle {
+    /// Projects this flag snapshot into the canonical [`GraphicsLifecycle`] enum.
+    #[must_use]
+    pub const fn into_lifecycle(self) -> GraphicsLifecycle {
+        if !self.capability_available {
+            GraphicsLifecycle::CapabilityDenied {
+                context_generation: self.context_generation,
+            }
+        } else if !self.context_available {
+            GraphicsLifecycle::ContextLost {
+                context_generation: self.context_generation,
+                reduced_motion: self.reduced_motion,
+            }
+        } else if !self.mounted || !self.visible {
+            GraphicsLifecycle::Quiescent {
+                context_generation: self.context_generation,
+                reduced_motion: self.reduced_motion,
+            }
+        } else if self.reduced_motion {
+            GraphicsLifecycle::ReducedMotion {
+                context_generation: self.context_generation,
+            }
+        } else {
+            GraphicsLifecycle::Active {
+                context_generation: self.context_generation,
+            }
+        }
+    }
+
     /// Stable token for diagnostics and receipts.
     #[must_use]
     pub const fn state(self) -> &'static str {
-        if !self.capability_available {
-            "capability-denied"
-        } else if !self.context_available {
-            "context-lost"
-        } else if !self.mounted || !self.visible {
-            "quiescent"
-        } else if self.reduced_motion {
-            "reduced-motion"
-        } else {
-            "normal"
-        }
+        self.into_lifecycle().state()
     }
 
     /// Whether a renderer may be scheduled.
     #[must_use]
     pub const fn scheduling(self) -> &'static str {
-        if self.mounted && self.visible && self.capability_available && self.context_available && !self.reduced_motion {
-            "active"
-        } else {
-            "quiescent"
-        }
+        self.into_lifecycle().scheduling()
     }
 
     /// Records a lost WebGL context.
@@ -360,10 +562,10 @@ pub fn project_draw_data_with_order(
                     sorted.as_ref().and_then(|sorted| sorted.indices(set_index)).unwrap_or(&[])
                 };
                 for index in order.iter().rev() {
-                    if let Some(gaussian) = items.get(*index as usize) {
-                        if let Some(instance) = projector.project(gaussian) {
-                            data.gaussians.push(instance);
-                        }
+                    if let Some(gaussian) = items.get(*index as usize)
+                        && let Some(instance) = projector.project(gaussian)
+                    {
+                        data.gaussians.push(instance);
                     }
                 }
             }
@@ -736,5 +938,50 @@ mod tests {
                 assert!(difference < 1.0e-3, "window mismatch at {point:?}: {difference}");
             }
         }
+    }
+
+    #[test]
+    fn graphics_lifecycle_enum_enforces_valid_transitions() {
+        let mut lifecycle = GraphicsLifecycle::new(false);
+        assert_eq!(lifecycle, GraphicsLifecycle::Active { context_generation: 1 });
+        assert_eq!(lifecycle.state(), "normal");
+        assert_eq!(lifecycle.scheduling(), "active");
+        assert_eq!(lifecycle.context_generation(), 1);
+
+        lifecycle.set_reduced_motion(true);
+        assert_eq!(lifecycle.state(), "reduced-motion");
+        assert_eq!(lifecycle.scheduling(), "quiescent");
+
+        // Context loss preserves reduced_motion across restoration and bumps generation once.
+        lifecycle.context_lost();
+        assert_eq!(lifecycle.state(), "context-lost");
+        assert_eq!(lifecycle.scheduling(), "quiescent");
+        assert_eq!(lifecycle.context_generation(), 1);
+
+        lifecycle.context_restored();
+        assert_eq!(lifecycle.state(), "reduced-motion");
+        assert_eq!(lifecycle.scheduling(), "quiescent");
+        assert_eq!(lifecycle.context_generation(), 2);
+
+        // Idempotent restore does not double-bump generation.
+        lifecycle.context_restored();
+        assert_eq!(lifecycle.context_generation(), 2);
+
+        lifecycle.set_reduced_motion(false);
+        assert_eq!(lifecycle.state(), "normal");
+        assert_eq!(lifecycle.scheduling(), "active");
+
+        lifecycle.cleanup();
+        assert_eq!(lifecycle.state(), "quiescent");
+        assert_eq!(lifecycle.scheduling(), "quiescent");
+        assert_eq!(lifecycle.context_generation(), 2);
+
+        lifecycle.deny_capability();
+        assert_eq!(lifecycle.state(), "capability-denied");
+        assert_eq!(lifecycle.scheduling(), "quiescent");
+        // Context restore cannot escape capability-denied.
+        lifecycle.context_restored();
+        assert_eq!(lifecycle.state(), "capability-denied");
+        assert_eq!(lifecycle.context_generation(), 2);
     }
 }

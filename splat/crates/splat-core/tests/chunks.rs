@@ -77,7 +77,7 @@ fn layout_is_deterministic_and_bounded() {
         ChunkLayout::build(&scene, tiny),
         Err(SplatError::InvalidChunking { .. })
     ));
-    assert!(MAX_CHUNK_AXIS >= 128);
+    const { assert!(MAX_CHUNK_AXIS >= 128) };
 }
 
 #[test]

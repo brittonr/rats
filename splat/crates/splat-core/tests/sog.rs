@@ -151,9 +151,9 @@ fn encode_smallest_three(rotation: [f32; 4]) -> [u8; 4] {
     }
     let mut kept = [0.0_f32; 3];
     let mut slot = 0_usize;
-    for index in 0..4 {
+    for (index, &component) in wxyz.iter().enumerate() {
         if index != mode {
-            kept[slot] = wxyz[index];
+            kept[slot] = component;
             slot += 1;
         }
     }
@@ -705,9 +705,9 @@ fn degree_one_scene(seed: u64, count: usize) -> Vec<Gaussian> {
     let mut gaussians = degree_zero_scene(seed, count);
     for (index, gaussian) in gaussians.iter_mut().enumerate() {
         let mut channel_major = [[0.0_f32; SH_REST_COEFFICIENTS]; 3];
-        for channel in 0..3 {
-            for basis in 0..3 {
-                channel_major[channel][basis] = 0.11
+        for (channel, channel_row) in channel_major.iter_mut().enumerate() {
+            for (basis, coeff) in channel_row.iter_mut().take(3).enumerate() {
+                *coeff = 0.11
                     * (index as f32 + 1.0)
                     * ((basis as f32 + 1.0) * 0.37 - channel as f32 * 0.23);
             }

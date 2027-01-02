@@ -27,7 +27,7 @@ use wasm_bindgen::closure::Closure;
 use web_sys::KeyboardEvent;
 
 use crate::fallback;
-use crate::model::{SplatLifecycle, WORKER_SORT_THRESHOLD};
+use crate::model::{GraphicsLifecycle, WORKER_SORT_THRESHOLD};
 use crate::webgl::Renderer;
 
 /// Suffix of the Canvas 2D fallback canvas that sits behind the WebGL canvas.
@@ -82,7 +82,7 @@ pub struct CanvasEntry {
     pub orbit: Rc<RefCell<OrbitCamera>>,
     pub width: u32,
     pub height: u32,
-    pub lifecycle: Signal<SplatLifecycle>,
+    pub lifecycle: Signal<GraphicsLifecycle>,
     pub renderer: RefCell<Option<Rc<Renderer>>>,
     pub stats: Rc<CanvasStats>,
     pub backend: Cell<&'static str>,
@@ -111,7 +111,7 @@ pub fn register(
     scene: SplatScene,
     width: u32,
     height: u32,
-    lifecycle: Signal<SplatLifecycle>,
+    lifecycle: Signal<GraphicsLifecycle>,
 ) -> Result<(), &'static str> {
     install_probe();
     if lookup(canvas_id).is_some() {
@@ -489,7 +489,7 @@ fn backend_value(canvas_id: &str) -> JsValue {
     object(&[
         ("backend", JsValue::from_str(entry.backend.get())),
         ("webgl2", JsValue::from_bool(entry.backend.get() == "webgl2")),
-        ("context_generation", number(entry.lifecycle.peek().context_generation as f64)),
+        ("context_generation", number(entry.lifecycle.peek().context_generation() as f64)),
         ("adapter", JsValue::from_str(&adapter)),
     ])
 }

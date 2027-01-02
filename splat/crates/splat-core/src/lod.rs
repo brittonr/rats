@@ -10,12 +10,15 @@
 //! measured frame-time claims; see `docs/splat-rendering.md`.
 
 use crate::camera::{Camera, View};
-use crate::chunks::{ChunkLayout, ChunkSelectionStats, chunk_may_be_visible};
+use crate::chunks::{ChunkLayout, ChunkSelectionStats, SetChunks, chunk_may_be_visible};
 use crate::error::SplatError;
 use crate::math::{self, Vec3};
-use crate::primitive::{Gaussian, PrimitiveSet, SoftTriangle, SplatScene};
+use crate::primitive::{GaussianCloud, PrimitiveSet, SoftTriangle, SplatScene};
 use crate::raster::Viewport;
-use crate::sort::{SortOrder, quantize_depth};
+use crate::sort::{SortOrder, quantize_depth, radix_sort_keyed_chunks, worker_thread_count};
+
+/// Minimum primitives per worker thread before spawning parallel LOD culling.
+const PARALLEL_LOD_MIN_PER_THREAD: usize = 32_768;
 
 /// Renderer target whose splat feed is budgeted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,11 +122,20 @@ impl LodStats {
     #[must_use]
     pub const fn candidates(self) -> usize {
         self.submitted
-            + self.opacity_culled
-            + self.size_culled
-            + self.frustum_culled
-            + self.invalid_culled
-            + self.budget_dropped
+            .saturating_add(self.opacity_culled)
+            .saturating_add(self.size_culled)
+            .saturating_add(self.frustum_culled)
+            .saturating_add(self.invalid_culled)
+            .saturating_add(self.budget_dropped)
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.submitted = self.submitted.saturating_add(other.submitted);
+        self.opacity_culled = self.opacity_culled.saturating_add(other.opacity_culled);
+        self.size_culled = self.size_culled.saturating_add(other.size_culled);
+        self.frustum_culled = self.frustum_culled.saturating_add(other.frustum_culled);
+        self.invalid_culled = self.invalid_culled.saturating_add(other.invalid_culled);
+        self.budget_dropped = self.budget_dropped.saturating_add(other.budget_dropped);
     }
 }
 
@@ -182,6 +194,7 @@ impl LodSelection {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Candidate {
     set: usize,
     index: u32,
@@ -259,6 +272,8 @@ fn select_lod_impl(
         });
     }
     let view = camera.require_view(viewport.width, viewport.height)?;
+    debug_assert!(viewport.width > 0 && viewport.height > 0);
+    debug_assert!(camera.far > camera.near);
     let min_opacity = if options.min_opacity.is_finite() {
         options.min_opacity.clamp(0.0, 1.0)
     } else {
@@ -277,75 +292,266 @@ fn select_lod_impl(
         min_opacity,
         min_radius,
     };
+
+    let total_sortable: usize = scene
+        .sets()
+        .iter()
+        .map(|set| match set {
+            PrimitiveSet::Gaussians(items) => items.len(),
+            PrimitiveSet::SoftTriangles(items) => items.len(),
+            PrimitiveSet::Mesh(_) => 0,
+        })
+        .sum();
+
+    if total_sortable <= options.max_primitives {
+        return select_lod_unbudgeted(scene, &context, layout);
+    }
+
+    select_lod_budgeted(scene, &context, layout, total_sortable)
+}
+
+/// Fast path when `total_sortable <= options.max_primitives`: no primitive can
+/// be dropped by the global budget, so importance sorting is skipped completely
+/// and each set collects compact `(key, index)` pairs directly.
+fn select_lod_unbudgeted(
+    scene: &SplatScene,
+    context: &CullContext<'_>,
+    layout: Option<&ChunkLayout>,
+) -> Result<LodSelection, SplatError> {
+    let set_count = scene.sets().len();
+    debug_assert!(context.viewport.width > 0 && context.viewport.height > 0);
     let mut chunk_stats = layout.map(|_| ChunkSelectionStats::default());
-    let mut stats = vec![LodStats::default(); scene.sets().len()];
-    let mut candidates: Vec<Candidate> = Vec::new();
+    let mut stats = vec![LodStats::default(); set_count];
+    let mut orders = Vec::with_capacity(set_count);
+
     for (set_index, set) in scene.sets().iter().enumerate() {
         let set_layout = layout.and_then(|layout| layout.set(set_index));
         match set {
-            PrimitiveSet::Gaussians(items) => visit_chunks(
-                set_layout,
-                &context,
-                &mut chunk_stats,
-                |indices, stats, candidates| {
-                    collect_gaussians(set_index, items, indices, &context, stats, candidates);
-                },
-                &mut stats[set_index],
-                &mut candidates,
-            ),
-            PrimitiveSet::SoftTriangles(items) => visit_chunks(
-                set_layout,
-                &context,
-                &mut chunk_stats,
-                |indices, stats, candidates| {
-                    collect_soft_triangles(set_index, items, indices, &context, stats, candidates);
-                },
-                &mut stats[set_index],
-                &mut candidates,
-            ),
-            PrimitiveSet::Mesh(_) => {}
-        }
-    }
-
-    // Collection stored every surviving candidate in `submitted` so the
-    // pre-budget total stays derivable from the public report.
-    let candidate_counts: Vec<usize> = stats.iter().map(|stats| stats.submitted).collect();
-    candidates.sort_by(|left, right| {
-        right
-            .importance
-            .partial_cmp(&left.importance)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| (left.set, left.index).cmp(&(right.set, right.index)))
-    });
-    if candidates.len() > options.max_primitives {
-        candidates.truncate(options.max_primitives);
-    }
-
-    let mut selected: Vec<Vec<(u16, u32)>> = vec![Vec::new(); scene.sets().len()];
-    for candidate in &candidates {
-        selected[candidate.set].push((candidate.key, candidate.index));
-    }
-    let mut orders = Vec::with_capacity(scene.sets().len());
-    for (set_index, set) in scene.sets().iter().enumerate() {
-        match set {
             PrimitiveSet::Mesh(_) => orders.push(SortOrder::Submission),
-            PrimitiveSet::Gaussians(_) | PrimitiveSet::SoftTriangles(_) => {
-                let kept = &mut selected[set_index];
-                kept.sort_unstable();
-                stats[set_index].submitted = kept.len();
-                stats[set_index].budget_dropped =
-                    candidate_counts[set_index].saturating_sub(kept.len());
-                orders.push(SortOrder::Radix(
-                    kept.iter().map(|(_, index)| *index).collect(),
-                ));
+            PrimitiveSet::Gaussians(items) => {
+                let cloud = scene.gaussian_cloud(set_index);
+                let ordered = match (set_layout.filter(|s| !s.chunks.is_empty()), cloud) {
+                    (None, Some(cloud)) => {
+                        let chunks = collect_gaussians_cloud_pairs_parallel(
+                            cloud,
+                            context,
+                            &mut stats[set_index],
+                        );
+                        radix_sort_keyed_chunks(&chunks, true)
+                    }
+                    (Some(set_chunks), Some(cloud)) => {
+                        let mut pairs = Vec::with_capacity(items.len());
+                        visit_chunks_impl(
+                            set_chunks,
+                            context,
+                            &mut chunk_stats,
+                            |indices, set_stats| {
+                                collect_gaussians_cloud_pairs_indexed(
+                                    cloud, indices, context, set_stats, &mut pairs,
+                                );
+                            },
+                            &mut stats[set_index],
+                        );
+                        radix_sort_keyed_chunks(&[pairs], false)
+                    }
+                    (_, None) => Vec::new(),
+                };
+                stats[set_index].submitted = ordered.len();
+                orders.push(SortOrder::Radix(ordered));
+            }
+            PrimitiveSet::SoftTriangles(items) => {
+                let mut pairs = Vec::with_capacity(items.len());
+                let ascending = match set_layout.filter(|s| !s.chunks.is_empty()) {
+                    Some(set_chunks) => {
+                        visit_chunks_impl(
+                            set_chunks,
+                            context,
+                            &mut chunk_stats,
+                            |indices, set_stats| {
+                                for &index in indices {
+                                    if let Ok(idx) = usize::try_from(index)
+                                        && let Some(triangle) = items.get(idx)
+                                        && let Some((key, _)) =
+                                            cull_soft_triangle(triangle, context, set_stats)
+                                    {
+                                        pairs.push((key, index));
+                                    }
+                                }
+                            },
+                            &mut stats[set_index],
+                        );
+                        false
+                    }
+                    None => {
+                        for (idx, triangle) in items.iter().enumerate() {
+                            if let Ok(index) = u32::try_from(idx)
+                                && let Some((key, _)) =
+                                    cull_soft_triangle(triangle, context, &mut stats[set_index])
+                            {
+                                pairs.push((key, index));
+                            }
+                        }
+                        true
+                    }
+                };
+                let ordered = radix_sort_keyed_chunks(&[pairs], ascending);
+                stats[set_index].submitted = ordered.len();
+                orders.push(SortOrder::Radix(ordered));
             }
         }
     }
+    debug_assert_eq!(orders.len(), set_count);
     Ok(LodSelection {
         orders,
         stats,
         chunk_stats,
     })
+}
+
+/// General path when `total_sortable > options.max_primitives`: collects
+/// candidates (in parallel for unchunked Gaussian clouds), skips importance
+/// sorting if post-cull count fits in budget, or uses O(N) `select_nth_unstable_by`
+/// to keep the top `max_primitives` candidates deterministically.
+fn select_lod_budgeted(
+    scene: &SplatScene,
+    context: &CullContext<'_>,
+    layout: Option<&ChunkLayout>,
+    total_sortable: usize,
+) -> Result<LodSelection, SplatError> {
+    let set_count = scene.sets().len();
+    debug_assert!(total_sortable > context.options.max_primitives);
+    let mut chunk_stats = layout.map(|_| ChunkSelectionStats::default());
+    let mut stats = vec![LodStats::default(); set_count];
+    let mut candidates: Vec<Candidate> = Vec::with_capacity(total_sortable);
+
+    for (set_index, set) in scene.sets().iter().enumerate() {
+        let set_layout = layout.and_then(|layout| layout.set(set_index));
+        match set {
+            PrimitiveSet::Gaussians(_) => {
+                if let Some(cloud) = scene.gaussian_cloud(set_index) {
+                    match set_layout.filter(|s| !s.chunks.is_empty()) {
+                        None => {
+                            collect_gaussians_cloud_candidates_parallel(
+                                set_index,
+                                cloud,
+                                context,
+                                &mut stats[set_index],
+                                &mut candidates,
+                            );
+                        }
+                        Some(set_chunks) => {
+                            visit_chunks_impl(
+                                set_chunks,
+                                context,
+                                &mut chunk_stats,
+                                |indices, set_stats| {
+                                    collect_gaussians_cloud_candidates_indexed(
+                                        set_index,
+                                        cloud,
+                                        indices,
+                                        context,
+                                        set_stats,
+                                        &mut candidates,
+                                    );
+                                },
+                                &mut stats[set_index],
+                            );
+                        }
+                    }
+                }
+            }
+            PrimitiveSet::SoftTriangles(items) => match set_layout.filter(|s| !s.chunks.is_empty())
+            {
+                None => {
+                    for (idx, triangle) in items.iter().enumerate() {
+                        if let Ok(index) = u32::try_from(idx)
+                            && let Some((key, importance)) =
+                                cull_soft_triangle(triangle, context, &mut stats[set_index])
+                        {
+                            candidates.push(Candidate {
+                                set: set_index,
+                                index,
+                                key,
+                                importance,
+                            });
+                        }
+                    }
+                }
+                Some(set_chunks) => {
+                    visit_chunks_impl(
+                        set_chunks,
+                        context,
+                        &mut chunk_stats,
+                        |indices, set_stats| {
+                            for &index in indices {
+                                if let Ok(idx) = usize::try_from(index)
+                                    && let Some(triangle) = items.get(idx)
+                                    && let Some((key, importance)) =
+                                        cull_soft_triangle(triangle, context, set_stats)
+                                {
+                                    candidates.push(Candidate {
+                                        set: set_index,
+                                        index,
+                                        key,
+                                        importance,
+                                    });
+                                }
+                            }
+                        },
+                        &mut stats[set_index],
+                    );
+                }
+            },
+            PrimitiveSet::Mesh(_) => {}
+        }
+    }
+
+    let candidate_counts: Vec<usize> = stats.iter().map(|s| s.submitted).collect();
+    let max_primitives = context.options.max_primitives;
+    let budget_truncated = candidates.len() > max_primitives;
+    if budget_truncated {
+        if max_primitives == 0 {
+            candidates.clear();
+        } else {
+            candidates.select_nth_unstable_by(max_primitives, compare_candidates);
+            candidates.truncate(max_primitives);
+        }
+    }
+
+    let mut selected: Vec<Vec<(u16, u32)>> = vec![Vec::new(); set_count];
+    for candidate in &candidates {
+        selected[candidate.set].push((candidate.key, candidate.index));
+    }
+    let indices_ascending = !budget_truncated && layout.is_none();
+    let mut orders = Vec::with_capacity(set_count);
+    for (set_index, set) in scene.sets().iter().enumerate() {
+        match set {
+            PrimitiveSet::Mesh(_) => orders.push(SortOrder::Submission),
+            PrimitiveSet::Gaussians(_) | PrimitiveSet::SoftTriangles(_) => {
+                let kept = std::mem::take(&mut selected[set_index]);
+                let ordered = radix_sort_keyed_chunks(&[kept], indices_ascending);
+                stats[set_index].submitted = ordered.len();
+                stats[set_index].budget_dropped =
+                    candidate_counts[set_index].saturating_sub(ordered.len());
+                orders.push(SortOrder::Radix(ordered));
+            }
+        }
+    }
+    debug_assert_eq!(orders.len(), set_count);
+    Ok(LodSelection {
+        orders,
+        stats,
+        chunk_stats,
+    })
+}
+
+#[inline]
+fn compare_candidates(left: &Candidate, right: &Candidate) -> std::cmp::Ordering {
+    right
+        .importance
+        .partial_cmp(&left.importance)
+        .unwrap_or(std::cmp::Ordering::Equal)
+        .then_with(|| (left.set, left.index).cmp(&(right.set, right.index)))
 }
 
 struct CullContext<'a> {
@@ -357,168 +563,368 @@ struct CullContext<'a> {
     min_radius: f32,
 }
 
-fn visit_chunks(
-    set_layout: Option<&crate::chunks::SetChunks>,
+fn visit_chunks_impl(
+    set_chunks: &SetChunks,
     context: &CullContext<'_>,
     chunk_stats: &mut Option<ChunkSelectionStats>,
-    collect: impl Fn(Option<&[u32]>, &mut LodStats, &mut Vec<Candidate>),
+    mut collect: impl FnMut(&[u32], &mut LodStats),
     stats: &mut LodStats,
-    candidates: &mut Vec<Candidate>,
 ) {
-    if let Some(set_chunks) = set_layout.filter(|set| !set.chunks.is_empty()) {
-        for chunk in &set_chunks.chunks {
-            let counts = chunk_stats
-                .as_mut()
-                .expect("a layout always carries chunk stats");
-            counts.chunks_total += 1;
-            if !chunk_may_be_visible(context.view, context.camera, context.viewport, chunk) {
-                counts.chunks_culled += 1;
-                counts.primitives_skipped += chunk.indices.len();
-                continue;
-            }
-            counts.chunks_tested += 1;
-            collect(Some(&chunk.indices), stats, candidates);
+    #[cfg(feature = "tracing")]
+    let _span = tracing::info_span!(
+        "splat.chunk_cull",
+        component = "splat-core",
+        chunks = set_chunks.chunks.len() as u64
+    )
+    .entered();
+    debug_assert!(!set_chunks.chunks.is_empty());
+    for chunk in &set_chunks.chunks {
+        if let Some(counts) = chunk_stats.as_mut() {
+            counts.chunks_total = counts.chunks_total.saturating_add(1);
         }
-    } else {
-        collect(None, stats, candidates);
+        if !chunk_may_be_visible(context.view, context.camera, context.viewport, chunk) {
+            if let Some(counts) = chunk_stats.as_mut() {
+                counts.chunks_culled = counts.chunks_culled.saturating_add(1);
+                counts.primitives_skipped = counts
+                    .primitives_skipped
+                    .saturating_add(chunk.indices.len());
+            }
+            continue;
+        }
+        if let Some(counts) = chunk_stats.as_mut() {
+            counts.chunks_tested = counts.chunks_tested.saturating_add(1);
+        }
+        collect(&chunk.indices, stats);
+    }
+    debug_assert!(stats.candidates() <= set_chunks.primitive_count());
+}
+
+fn collect_gaussians_cloud_pairs_parallel(
+    cloud: &GaussianCloud,
+    context: &CullContext<'_>,
+    stats: &mut LodStats,
+) -> Vec<Vec<(u16, u32)>> {
+    let len = cloud.len();
+    debug_assert_eq!(cloud.scales().len(), len);
+    if len == 0 {
+        return Vec::new();
+    }
+    let threads = worker_thread_count(len, PARALLEL_LOD_MIN_PER_THREAD);
+    if threads <= 1 {
+        let mut pairs = Vec::with_capacity(len);
+        collect_gaussians_range_pairs(cloud, 0, len, context, stats, &mut pairs);
+        debug_assert!(stats.submitted <= len);
+        return vec![pairs];
+    }
+
+    let chunk_size = len.div_ceil(threads);
+    let mut parts: Vec<Vec<(u16, u32)>> = Vec::with_capacity(threads);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(threads);
+        let mut start = 0_usize;
+        while start < len {
+            let end = start.saturating_add(chunk_size).min(len);
+            handles.push(scope.spawn(move || {
+                let mut local_stats = LodStats::default();
+                let mut local_pairs = Vec::with_capacity(end.saturating_sub(start));
+                collect_gaussians_range_pairs(
+                    cloud,
+                    start,
+                    end,
+                    context,
+                    &mut local_stats,
+                    &mut local_pairs,
+                );
+                (local_stats, local_pairs)
+            }));
+            start = end;
+        }
+        for handle in handles {
+            if let Ok((local_stats, local_pairs)) = handle.join() {
+                stats.merge(local_stats);
+                parts.push(local_pairs);
+            }
+        }
+    });
+    debug_assert!(stats.submitted <= len);
+    parts
+}
+
+fn collect_gaussians_range_pairs(
+    cloud: &GaussianCloud,
+    start: usize,
+    end: usize,
+    context: &CullContext<'_>,
+    stats: &mut LodStats,
+    pairs: &mut Vec<(u16, u32)>,
+) {
+    let positions = cloud.positions();
+    let scales = cloud.scales();
+    let rotations = cloud.rotations();
+    let opacities = cloud.opacities();
+    let colors = cloud.colors();
+    debug_assert!(end <= positions.len());
+    debug_assert!(start <= end);
+    for idx in start..end {
+        if let Ok(index) = u32::try_from(idx)
+            && let Some((key, _)) = cull_gaussian_fields(
+                positions[idx],
+                scales[idx],
+                rotations[idx],
+                opacities[idx],
+                colors[idx],
+                context,
+                stats,
+            )
+        {
+            pairs.push((key, index));
+        }
     }
 }
 
-fn collect_gaussians(
+fn collect_gaussians_cloud_pairs_indexed(
+    cloud: &GaussianCloud,
+    indices: &[u32],
+    context: &CullContext<'_>,
+    stats: &mut LodStats,
+    pairs: &mut Vec<(u16, u32)>,
+) {
+    let positions = cloud.positions();
+    let scales = cloud.scales();
+    let rotations = cloud.rotations();
+    let opacities = cloud.opacities();
+    let colors = cloud.colors();
+    debug_assert_eq!(positions.len(), colors.len());
+    for &index in indices {
+        if let Ok(idx) = usize::try_from(index)
+            && idx < positions.len()
+            && let Some((key, _)) = cull_gaussian_fields(
+                positions[idx],
+                scales[idx],
+                rotations[idx],
+                opacities[idx],
+                colors[idx],
+                context,
+                stats,
+            )
+        {
+            pairs.push((key, index));
+        }
+    }
+    debug_assert!(pairs.len() <= positions.len());
+}
+
+fn collect_gaussians_cloud_candidates_parallel(
     set: usize,
-    items: &[Gaussian],
-    indices: Option<&[u32]>,
+    cloud: &GaussianCloud,
     context: &CullContext<'_>,
     stats: &mut LodStats,
     candidates: &mut Vec<Candidate>,
 ) {
-    match indices {
-        Some(indices) => {
-            for &index in indices {
-                if let Some(gaussian) = items.get(index as usize) {
-                    collect_gaussian(set, index, gaussian, context, stats, candidates);
-                }
-            }
-        }
-        None => {
-            for (index, gaussian) in items.iter().enumerate() {
-                collect_gaussian(set, index as u32, gaussian, context, stats, candidates);
-            }
-        }
+    let len = cloud.len();
+    debug_assert_eq!(cloud.scales().len(), len);
+    if len == 0 {
+        return;
     }
+    let threads = worker_thread_count(len, PARALLEL_LOD_MIN_PER_THREAD);
+    if threads <= 1 {
+        collect_gaussians_range_candidates(set, cloud, 0, len, context, stats, candidates);
+        debug_assert!(stats.submitted <= len);
+        return;
+    }
+
+    let chunk_size = len.div_ceil(threads);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(threads);
+        let mut start = 0_usize;
+        while start < len {
+            let end = start.saturating_add(chunk_size).min(len);
+            handles.push(scope.spawn(move || {
+                let mut local_stats = LodStats::default();
+                let mut local = Vec::with_capacity(end.saturating_sub(start));
+                collect_gaussians_range_candidates(
+                    set,
+                    cloud,
+                    start,
+                    end,
+                    context,
+                    &mut local_stats,
+                    &mut local,
+                );
+                (local_stats, local)
+            }));
+            start = end;
+        }
+        for handle in handles {
+            if let Ok((local_stats, local)) = handle.join() {
+                stats.merge(local_stats);
+                candidates.extend(local);
+            }
+        }
+    });
+    debug_assert!(stats.submitted <= len);
 }
 
-fn collect_gaussian(
+fn collect_gaussians_range_candidates(
     set: usize,
-    index: u32,
-    gaussian: &Gaussian,
+    cloud: &GaussianCloud,
+    start: usize,
+    end: usize,
     context: &CullContext<'_>,
     stats: &mut LodStats,
     candidates: &mut Vec<Candidate>,
 ) {
-    if !math::is_finite3(gaussian.position)
-        || !math::is_finite3(gaussian.scale)
-        || !gaussian.opacity.is_finite()
-        || !math::is_finite3(gaussian.color)
+    let positions = cloud.positions();
+    let scales = cloud.scales();
+    let rotations = cloud.rotations();
+    let opacities = cloud.opacities();
+    let colors = cloud.colors();
+    debug_assert!(end <= positions.len());
+    debug_assert!(start <= end);
+    for idx in start..end {
+        if let Ok(index) = u32::try_from(idx)
+            && let Some((key, importance)) = cull_gaussian_fields(
+                positions[idx],
+                scales[idx],
+                rotations[idx],
+                opacities[idx],
+                colors[idx],
+                context,
+                stats,
+            )
+        {
+            candidates.push(Candidate {
+                set,
+                index,
+                key,
+                importance,
+            });
+        }
+    }
+}
+
+fn collect_gaussians_cloud_candidates_indexed(
+    set: usize,
+    cloud: &GaussianCloud,
+    indices: &[u32],
+    context: &CullContext<'_>,
+    stats: &mut LodStats,
+    candidates: &mut Vec<Candidate>,
+) {
+    let positions = cloud.positions();
+    let scales = cloud.scales();
+    let rotations = cloud.rotations();
+    let opacities = cloud.opacities();
+    let colors = cloud.colors();
+    debug_assert_eq!(positions.len(), colors.len());
+    for &index in indices {
+        if let Ok(idx) = usize::try_from(index)
+            && idx < positions.len()
+            && let Some((key, importance)) = cull_gaussian_fields(
+                positions[idx],
+                scales[idx],
+                rotations[idx],
+                opacities[idx],
+                colors[idx],
+                context,
+                stats,
+            )
+        {
+            candidates.push(Candidate {
+                set,
+                index,
+                key,
+                importance,
+            });
+        }
+    }
+    debug_assert!(stats.submitted <= positions.len());
+}
+
+#[inline]
+fn cull_gaussian_fields(
+    position: [f32; 3],
+    scale: [f32; 3],
+    rotation: [f32; 4],
+    raw_opacity: f32,
+    color: [f32; 3],
+    context: &CullContext<'_>,
+    stats: &mut LodStats,
+) -> Option<(u16, f32)> {
+    debug_assert!(context.viewport.width > 0 && context.viewport.height > 0);
+    if !math::is_finite3(position)
+        || !math::is_finite3(scale)
+        || !raw_opacity.is_finite()
+        || !math::is_finite3(color)
     {
-        stats.invalid_culled += 1;
-        return;
+        stats.invalid_culled = stats.invalid_culled.saturating_add(1);
+        return None;
     }
-    let opacity = gaussian.opacity.clamp(0.0, 1.0);
+    let opacity = raw_opacity.clamp(0.0, 1.0);
     if opacity < context.min_opacity {
-        stats.opacity_culled += 1;
-        return;
+        stats.opacity_culled = stats.opacity_culled.saturating_add(1);
+        return None;
     }
-    let view_position = context.view.view_position(gaussian.position);
+    let view_position = context.view.view_position(position);
     let depth = view_position[2];
     if !depth.is_finite() || depth <= context.view.near || depth > context.camera.far {
-        stats.frustum_culled += 1;
-        return;
+        stats.frustum_culled = stats.frustum_culled.saturating_add(1);
+        return None;
     }
     let Some(projected) = project_center(context.view, view_position) else {
-        stats.invalid_culled += 1;
-        return;
+        stats.invalid_culled = stats.invalid_culled.saturating_add(1);
+        return None;
     };
-    let covariance = math::gaussian_covariance(
-        gaussian.scale,
-        math::normalize_quaternion(gaussian.rotation),
-    );
+    let covariance = math::gaussian_covariance(scale, math::normalize_quaternion(rotation));
     let Some(projected_covariance) = context.view.project_covariance(covariance, view_position)
     else {
-        stats.size_culled += 1;
-        return;
+        stats.size_culled = stats.size_culled.saturating_add(1);
+        return None;
     };
     let Some(radius) = footprint_radius(projected_covariance) else {
-        stats.size_culled += 1;
-        return;
+        stats.size_culled = stats.size_culled.saturating_add(1);
+        return None;
     };
     if radius < context.min_radius {
-        stats.size_culled += 1;
-        return;
+        stats.size_culled = stats.size_culled.saturating_add(1);
+        return None;
     }
     if context.options.cull_outside_viewport
         && !touches_viewport(projected, radius, context.viewport)
     {
-        stats.frustum_culled += 1;
-        return;
+        stats.frustum_culled = stats.frustum_culled.saturating_add(1);
+        return None;
     }
     let importance = opacity * radius * radius;
     if !importance.is_finite() {
-        stats.invalid_culled += 1;
-        return;
+        stats.invalid_culled = stats.invalid_culled.saturating_add(1);
+        return None;
     }
-    candidates.push(Candidate {
-        set,
-        index,
-        key: quantize_depth(depth, context.camera.near, context.camera.far),
+    stats.submitted = stats.submitted.saturating_add(1);
+    debug_assert!(radius >= context.min_radius);
+    Some((
+        quantize_depth(depth, context.camera.near, context.camera.far),
         importance,
-    });
-    stats.submitted += 1;
+    ))
 }
 
-fn collect_soft_triangles(
-    set: usize,
-    items: &[SoftTriangle],
-    indices: Option<&[u32]>,
-    context: &CullContext<'_>,
-    stats: &mut LodStats,
-    candidates: &mut Vec<Candidate>,
-) {
-    match indices {
-        Some(indices) => {
-            for &index in indices {
-                if let Some(triangle) = items.get(index as usize) {
-                    collect_soft_triangle(set, index, triangle, context, stats, candidates);
-                }
-            }
-        }
-        None => {
-            for (index, triangle) in items.iter().enumerate() {
-                collect_soft_triangle(set, index as u32, triangle, context, stats, candidates);
-            }
-        }
-    }
-}
-
-fn collect_soft_triangle(
-    set: usize,
-    index: u32,
+fn cull_soft_triangle(
     triangle: &SoftTriangle,
     context: &CullContext<'_>,
     stats: &mut LodStats,
-    candidates: &mut Vec<Candidate>,
-) {
+) -> Option<(u16, f32)> {
+    debug_assert!(context.viewport.width > 0 && context.viewport.height > 0);
     if !triangle.opacity.is_finite()
         || !triangle.sigma.is_finite()
         || !math::is_finite3(triangle.color)
     {
-        stats.invalid_culled += 1;
-        return;
+        stats.invalid_culled = stats.invalid_culled.saturating_add(1);
+        return None;
     }
     let opacity = triangle.opacity.clamp(0.0, 1.0);
     if opacity < context.min_opacity {
-        stats.opacity_culled += 1;
-        return;
+        stats.opacity_culled = stats.opacity_culled.saturating_add(1);
+        return None;
     }
     let mut points = [[0.0_f32; 2]; 3];
     let mut depth_sum = 0.0_f32;
@@ -542,19 +948,19 @@ fn collect_soft_triangle(
         *slot = projected;
     }
     if !visible {
-        stats.frustum_culled += 1;
-        return;
+        stats.frustum_culled = stats.frustum_culled.saturating_add(1);
+        return None;
     }
     let (min_x, max_x, min_y, max_y) = bounds(&points);
     let area = edge(points[0], points[1], points[2]);
     if !area.is_finite() || area.abs() < 1.0e-6 {
-        stats.size_culled += 1;
-        return;
+        stats.size_culled = stats.size_culled.saturating_add(1);
+        return None;
     }
     let half_extent = 0.5 * (max_x - min_x).max(max_y - min_y);
     if half_extent < context.min_radius {
-        stats.size_culled += 1;
-        return;
+        stats.size_culled = stats.size_culled.saturating_add(1);
+        return None;
     }
     if context.options.cull_outside_viewport
         && (max_x < 0.0
@@ -562,25 +968,25 @@ fn collect_soft_triangle(
             || min_x > context.viewport.width as f32
             || min_y > context.viewport.height as f32)
     {
-        stats.frustum_culled += 1;
-        return;
+        stats.frustum_culled = stats.frustum_culled.saturating_add(1);
+        return None;
     }
     let area = ((max_x - min_x) * (max_y - min_y)).max(0.0);
     let importance = opacity * area;
     if !importance.is_finite() {
-        stats.invalid_culled += 1;
-        return;
+        stats.invalid_culled = stats.invalid_culled.saturating_add(1);
+        return None;
     }
     let depth = depth_sum / 3.0;
-    candidates.push(Candidate {
-        set,
-        index,
-        key: quantize_depth(depth, context.camera.near, context.camera.far),
+    stats.submitted = stats.submitted.saturating_add(1);
+    debug_assert!(half_extent >= context.min_radius);
+    Some((
+        quantize_depth(depth, context.camera.near, context.camera.far),
         importance,
-    });
-    stats.submitted += 1;
+    ))
 }
 
+#[inline]
 fn project_center(view: &View, view_position: Vec3) -> Option<[f32; 2]> {
     let projected = view.project_view_position(view_position);
     if projected.x.is_finite() && projected.y.is_finite() {
@@ -590,6 +996,7 @@ fn project_center(view: &View, view_position: Vec3) -> Option<[f32; 2]> {
     }
 }
 
+#[inline]
 fn footprint_radius(covariance: [[f32; 2]; 2]) -> Option<f32> {
     let a = covariance[0][0];
     let b = covariance[0][1];
@@ -608,6 +1015,7 @@ fn footprint_radius(covariance: [[f32; 2]; 2]) -> Option<f32> {
     radius.is_finite().then_some(radius)
 }
 
+#[inline]
 fn touches_viewport(center: [f32; 2], radius: f32, viewport: Viewport) -> bool {
     let width = viewport.width as f32;
     let height = viewport.height as f32;
@@ -631,6 +1039,7 @@ fn bounds(points: &[[f32; 2]; 3]) -> (f32, f32, f32, f32) {
     (min_x, max_x, min_y, max_y)
 }
 
+#[inline]
 fn edge(a: [f32; 2], b: [f32; 2], point: [f32; 2]) -> f32 {
     (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0])
 }

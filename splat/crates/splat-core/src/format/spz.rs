@@ -73,12 +73,16 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
         format: FORMAT,
         detail: "position array length overflow".to_string(),
     })?;
+    let triple_bytes = count.checked_mul(3).ok_or_else(|| SplatError::Malformed {
+        format: FORMAT,
+        detail: "triple array length overflow".to_string(),
+    })?;
     let expected = HEADER_BYTES
         .checked_add(positions_bytes)
         .and_then(|value| value.checked_add(count))
-        .and_then(|value| value.checked_add(count * 3))
-        .and_then(|value| value.checked_add(count * 3))
-        .and_then(|value| value.checked_add(count * 3))
+        .and_then(|value| value.checked_add(triple_bytes))
+        .and_then(|value| value.checked_add(triple_bytes))
+        .and_then(|value| value.checked_add(triple_bytes))
         .ok_or_else(|| SplatError::Malformed {
             format: FORMAT,
             detail: "payload length overflow".to_string(),
@@ -90,44 +94,52 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             available: data.len() as u64,
         });
     }
+    debug_assert!(data.len() >= expected);
     let position_offset = HEADER_BYTES;
-    let alpha_offset = position_offset + positions_bytes;
-    let color_offset = alpha_offset + count;
-    let scale_offset = color_offset + count * 3;
-    let rotation_offset = scale_offset + count * 3;
+    let alpha_offset = position_offset.saturating_add(positions_bytes);
+    let color_offset = alpha_offset.saturating_add(count);
+    let scale_offset = color_offset.saturating_add(triple_bytes);
+    let rotation_offset = scale_offset.saturating_add(triple_bytes);
     let position_scale = 1.0 / (1_u32 << fractional_bits) as f32;
     let mut gaussians = Vec::with_capacity(count);
     for index in 0..count {
-        let base = position_offset + index * 9;
+        let base = position_offset.saturating_add(index.saturating_mul(9));
+        let base3 = base.saturating_add(3);
+        let base6 = base.saturating_add(6);
+        let base9 = base.saturating_add(9);
         let position = [
-            read_fixed24(&data[base..base + 3]) * position_scale,
-            read_fixed24(&data[base + 3..base + 6]) * position_scale,
-            read_fixed24(&data[base + 6..base + 9]) * position_scale,
+            read_fixed24(&data[base..base3]) * position_scale,
+            read_fixed24(&data[base3..base6]) * position_scale,
+            read_fixed24(&data[base6..base9]) * position_scale,
         ];
         if !position.iter().all(|value| value.is_finite()) {
             return Err(SplatError::NonFinite {
-                index: index as u32,
+                index: u32::try_from(index).unwrap_or(u32::MAX),
             });
         }
-        let opacity = f32::from(data[alpha_offset + index]) / 255.0;
+        let opacity = f32::from(data[alpha_offset.saturating_add(index)]) / 255.0;
+        let idx3 = index.saturating_mul(3);
+        let c_base = color_offset.saturating_add(idx3);
         let color = [
-            decode_color(data[color_offset + index * 3]),
-            decode_color(data[color_offset + index * 3 + 1]),
-            decode_color(data[color_offset + index * 3 + 2]),
+            decode_color(data[c_base]),
+            decode_color(data[c_base.saturating_add(1)]),
+            decode_color(data[c_base.saturating_add(2)]),
         ];
+        let s_base = scale_offset.saturating_add(idx3);
         let scale = [
-            decode_scale(data[scale_offset + index * 3]),
-            decode_scale(data[scale_offset + index * 3 + 1]),
-            decode_scale(data[scale_offset + index * 3 + 2]),
+            decode_scale(data[s_base]),
+            decode_scale(data[s_base.saturating_add(1)]),
+            decode_scale(data[s_base.saturating_add(2)]),
         ];
         if !scale.iter().all(|value| value.is_finite() && *value > 0.0) {
             return Err(SplatError::NonFinite {
-                index: index as u32,
+                index: u32::try_from(index).unwrap_or(u32::MAX),
             });
         }
-        let x = decode_rotation(data[rotation_offset + index * 3]);
-        let y = decode_rotation(data[rotation_offset + index * 3 + 1]);
-        let z = decode_rotation(data[rotation_offset + index * 3 + 2]);
+        let r_base = rotation_offset.saturating_add(idx3);
+        let x = decode_rotation(data[r_base]);
+        let y = decode_rotation(data[r_base.saturating_add(1)]);
+        let z = decode_rotation(data[r_base.saturating_add(2)]);
         let w = (1.0 - x * x - y * y - z * z).max(0.0).sqrt();
         gaussians.push(Gaussian {
             position,
@@ -138,6 +150,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             higher_sh: None,
         });
     }
+    debug_assert_eq!(gaussians.len(), count);
     Ok(SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians)))
 }
 
@@ -166,10 +179,12 @@ fn decompress(bytes: &[u8], limits: &LoadLimits) -> Result<Vec<u8>, SplatError> 
     if !bytes.starts_with(&[0x1f, 0x8b]) {
         return Ok(bytes.to_vec());
     }
+    let read_limit = limits.max_decompressed_bytes.saturating_add(1);
+    debug_assert!(read_limit >= limits.max_decompressed_bytes);
     let decoder = GzDecoder::new(bytes);
     let mut output = Vec::new();
     decoder
-        .take(limits.max_decompressed_bytes + 1)
+        .take(read_limit)
         .read_to_end(&mut output)
         .map_err(|error| SplatError::Decompression {
             detail: error.to_string(),
@@ -180,6 +195,7 @@ fn decompress(bytes: &[u8], limits: &LoadLimits) -> Result<Vec<u8>, SplatError> 
             actual: output.len() as u64,
         });
     }
+    debug_assert!(output.len() as u64 <= limits.max_decompressed_bytes);
     Ok(output)
 }
 
