@@ -137,11 +137,8 @@ fn state_for_binding(
     binding: &ActionBinding,
     resolution: &super::BindingResolution,
 ) -> (BindingInspectionState, Option<String>) {
-    if !binding.enabled {
-        return (
-            BindingInspectionState::Disabled,
-            binding.disabled_reason.clone(),
-        );
+    if let super::catalog::BindingAvailability::Disabled { reason } = binding.availability() {
+        return (BindingInspectionState::Disabled, reason.map(str::to_string));
     }
     let outcome = &resolution.outcome;
     if !matches!(outcome, BindingResolutionOutcome::Stale(_))

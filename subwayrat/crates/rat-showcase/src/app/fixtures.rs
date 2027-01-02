@@ -311,75 +311,105 @@ pub(super) fn build_outline_state() -> OutlineState {
     outline_state
 }
 
+struct ShowcaseAgendaSpec<'a> {
+    id: &'a str,
+    title: &'a str,
+    status: &'a str,
+    priority: Option<Priority>,
+    tag: &'a str,
+    scheduled: Date,
+    deadline: Option<Date>,
+    time_start: Option<(u8, u8)>,
+    time_end: Option<(u8, u8)>,
+}
+
+fn showcase_agenda_item(spec: ShowcaseAgendaSpec<'_>) -> Option<AgendaItem> {
+    let id = AgendaItemId::new(spec.id.into()).ok()?;
+    let time_start = match spec.time_start {
+        Some((hour, minute)) => Some(Time::new(hour, minute).ok()?),
+        None => None,
+    };
+    let time_end = match spec.time_end {
+        Some((hour, minute)) => Some(Time::new(hour, minute).ok()?),
+        None => None,
+    };
+    Some(AgendaItem {
+        id,
+        title: spec.title.into(),
+        status: Some(spec.status.into()),
+        priority: spec.priority,
+        tags: vec![spec.tag.into()],
+        scheduled: Some(spec.scheduled),
+        deadline: spec.deadline,
+        time_start,
+        time_end,
+        source_file: None,
+        source_line: None,
+    })
+}
+
 pub(super) fn build_agenda() -> (AgendaState, Vec<AgendaItem>) {
     let today = Date::new(2026, 3, 26).expect("showcase date is valid");
-    let agenda_items = vec![
-        AgendaItem {
-            id: AgendaItemId::new("1".into()).unwrap(),
-            title: "Team standup".into(),
-            status: Some("TODO".into()),
+    let agenda_items: Vec<AgendaItem> = [
+        ShowcaseAgendaSpec {
+            id: "1",
+            title: "Team standup",
+            status: "TODO",
             priority: Some(Priority::new_unchecked('A')),
-            tags: vec!["work".into()],
-            scheduled: Some(today),
+            tag: "work",
+            scheduled: today,
             deadline: None,
-            time_start: Some(Time::new(9, 30).expect("showcase time is valid")),
-            time_end: Some(Time::new(9, 45).expect("showcase time is valid")),
-            source_file: None,
-            source_line: None,
+            time_start: Some((9, 30)),
+            time_end: Some((9, 45)),
         },
-        AgendaItem {
-            id: AgendaItemId::new("2".into()).unwrap(),
-            title: "Code review".into(),
-            status: Some("TODO".into()),
+        ShowcaseAgendaSpec {
+            id: "2",
+            title: "Code review",
+            status: "TODO",
             priority: Some(Priority::new_unchecked('B')),
-            tags: vec!["work".into()],
-            scheduled: Some(today),
+            tag: "work",
+            scheduled: today,
             deadline: None,
-            time_start: Some(Time::new(14, 0).expect("showcase time is valid")),
+            time_start: Some((14, 0)),
             time_end: None,
-            source_file: None,
-            source_line: None,
         },
-        AgendaItem {
-            id: AgendaItemId::new("3".into()).unwrap(),
-            title: "Write tests".into(),
-            status: Some("IN_PROGRESS".into()),
+        ShowcaseAgendaSpec {
+            id: "3",
+            title: "Write tests",
+            status: "IN_PROGRESS",
             priority: None,
-            tags: vec!["code".into()],
-            scheduled: Some(today),
+            tag: "code",
+            scheduled: today,
             deadline: Some(today.add_days(2)),
             time_start: None,
             time_end: None,
-            source_file: None,
-            source_line: None,
         },
-        AgendaItem {
-            id: AgendaItemId::new("4".into()).unwrap(),
-            title: "Grocery shopping".into(),
-            status: Some("TODO".into()),
+        ShowcaseAgendaSpec {
+            id: "4",
+            title: "Grocery shopping",
+            status: "TODO",
             priority: Some(Priority::new_unchecked('C')),
-            tags: vec!["personal".into()],
-            scheduled: Some(today.next_day()),
+            tag: "personal",
+            scheduled: today.next_day(),
             deadline: None,
-            time_start: Some(Time::new(18, 0).expect("showcase time is valid")),
+            time_start: Some((18, 0)),
             time_end: None,
-            source_file: None,
-            source_line: None,
         },
-        AgendaItem {
-            id: AgendaItemId::new("5".into()).unwrap(),
-            title: "Dentist appointment".into(),
-            status: Some("TODO".into()),
+        ShowcaseAgendaSpec {
+            id: "5",
+            title: "Dentist appointment",
+            status: "TODO",
             priority: Some(Priority::new_unchecked('A')),
-            tags: vec!["personal".into()],
-            scheduled: Some(today.add_days(3)),
+            tag: "personal",
+            scheduled: today.add_days(3),
             deadline: None,
-            time_start: Some(Time::new(10, 0).expect("showcase time is valid")),
-            time_end: Some(Time::new(11, 0).expect("showcase time is valid")),
-            source_file: None,
-            source_line: None,
+            time_start: Some((10, 0)),
+            time_end: Some((11, 0)),
         },
-    ];
+    ]
+    .into_iter()
+    .filter_map(showcase_agenda_item)
+    .collect();
     let mut agenda_state = AgendaState::new(today);
     agenda_state
         .refresh(&agenda_items)

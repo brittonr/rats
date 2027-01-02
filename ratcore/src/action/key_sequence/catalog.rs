@@ -126,13 +126,11 @@ impl BindingLayer {
         self
     }
 
-    #[allow(dead_code)] // Crate-internal availability view preserving public-api.tsv compatibility.
     pub(crate) fn availability(&self) -> BindingAvailability<'_> {
         BindingAvailability::from_fields(self.enabled, self.disabled_reason.as_deref())
     }
 }
 
-#[allow(dead_code)] // Crate-internal algebraic availability view for BindingLayer and ActionBinding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BindingAvailability<'a> {
     Enabled,
@@ -140,7 +138,6 @@ pub(crate) enum BindingAvailability<'a> {
 }
 
 impl<'a> BindingAvailability<'a> {
-    #[allow(dead_code)] // Crate-internal constructor paired with BindingAvailability.
     pub(crate) const fn from_fields(enabled: bool, reason: Option<&'a str>) -> Self {
         if enabled {
             Self::Enabled
@@ -241,6 +238,10 @@ impl ActionBinding {
         self.enabled = false;
         self.disabled_reason = Some(reason.into());
         self
+    }
+
+    pub(crate) fn availability(&self) -> BindingAvailability<'_> {
+        BindingAvailability::from_fields(self.enabled, self.disabled_reason.as_deref())
     }
 }
 

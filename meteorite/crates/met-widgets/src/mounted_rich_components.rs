@@ -156,9 +156,9 @@ pub fn BrowserMountedDataTableFixture() -> Element {
     let mut selected = use_signal(|| "run-1".to_string());
     let mut row_clicks = use_signal(|| 0_usize);
     let mut row_activations = use_signal(|| 0_usize);
-    let mut link_clicks = use_signal(|| 0_usize);
-    let mut modified_clicks = use_signal(|| 0_usize);
-    let mut button_clicks = use_signal(|| 0_usize);
+    let link_clicks = use_signal(|| 0_usize);
+    let modified_clicks = use_signal(|| 0_usize);
+    let button_clicks = use_signal(|| 0_usize);
     let mut sort_calls = use_signal(|| 0_usize);
 
     let link_cell = |row_id: &str| -> Element {

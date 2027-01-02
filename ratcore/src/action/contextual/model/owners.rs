@@ -182,7 +182,6 @@ impl ActionContext {
         self
     }
 
-    #[allow(dead_code)] // Crate-internal availability view preserving public-api.tsv compatibility.
     pub(crate) fn availability(&self) -> ContextAvailability<'_> {
         if self.enabled {
             ContextAvailability::Enabled
@@ -194,7 +193,6 @@ impl ActionContext {
     }
 }
 
-#[allow(dead_code)] // Crate-internal algebraic availability view for ActionContext.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ContextAvailability<'a> {
     Enabled,

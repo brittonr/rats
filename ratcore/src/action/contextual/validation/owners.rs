@@ -62,20 +62,20 @@ pub(super) fn validate_context(
             .with_context(context.id.clone()),
         );
     }
-    if !context.enabled
-        && context
-            .disabled_reason
-            .as_deref()
-            .is_none_or(|reason| reason.trim().is_empty())
-    {
-        diagnostics.push(
-            super::super::model::RoutingDiagnostic::new(
-                super::super::model::RoutingDiagnosticCode::MalformedIdentity,
-                "context.disabled_reason",
-                "disabled context requires a reason",
-            )
-            .with_context(context.id.clone()),
-        );
+    match context.availability() {
+        super::super::model::owners::ContextAvailability::Enabled => {}
+        super::super::model::owners::ContextAvailability::Disabled { reason } => {
+            if reason.is_none_or(|text| text.trim().is_empty()) {
+                diagnostics.push(
+                    super::super::model::RoutingDiagnostic::new(
+                        super::super::model::RoutingDiagnosticCode::MalformedIdentity,
+                        "context.disabled_reason",
+                        "disabled context requires a reason",
+                    )
+                    .with_context(context.id.clone()),
+                );
+            }
+        }
     }
     validate_context_kind_and_modal(context, diagnostics);
     validate_context_facts(context, definitions, diagnostics);

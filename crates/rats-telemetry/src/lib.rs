@@ -16,20 +16,20 @@ mod model;
 
 use tracing_subscriber::layer::SubscriberExt as _;
 
-pub use layer::ComponentTelemetryLayer;
+pub use layer::SpanCollector;
 pub use model::{
     BOTTLENECK_SCHEMA, BottleneckReport, ComponentSpanStats, MAX_RECORDED_SPANS, RecordedSpan,
 };
 
 /// Shared handle to inspect captured spans and generate OTLP/JSON or bottleneck reports.
 #[derive(Clone, Debug)]
-pub struct TelemetryHandle {
+pub struct CaptureHandle {
     service_name: String,
     trace_id: String,
     inner: std::sync::Arc<std::sync::Mutex<layer::CaptureBuffer>>,
 }
 
-impl TelemetryHandle {
+impl CaptureHandle {
     /// Returns a cloned snapshot of all recorded spans.
     #[must_use]
     pub fn snapshot_spans(&self) -> (Vec<RecordedSpan>, u64) {
@@ -50,31 +50,45 @@ impl TelemetryHandle {
     #[must_use]
     pub fn bottleneck_report(&self) -> BottleneckReport {
         let (spans, dropped_spans) = self.snapshot_spans();
-        export::build_bottleneck_report(&self.service_name, &self.trace_id, &spans, dropped_spans)
+        export::build_bottleneck_report(
+            export::TraceIdentity {
+                service_name: &self.service_name,
+                trace_id: &self.trace_id,
+            },
+            &spans,
+            dropped_spans,
+        )
     }
 
     /// Exports captured spans in OpenTelemetry OTLP/JSON (`ExportTraceServiceRequest`) format.
     #[must_use]
     pub fn to_otlp_json(&self) -> serde_json::Value {
         let (spans, dropped_spans) = self.snapshot_spans();
-        export::export_otlp_json(&self.service_name, &self.trace_id, spans, dropped_spans)
+        export::otlp_json(
+            export::TraceIdentity {
+                service_name: &self.service_name,
+                trace_id: &self.trace_id,
+            },
+            spans,
+            dropped_spans,
+        )
     }
 }
 
-/// Constructs a paired [`ComponentTelemetryLayer`] and [`TelemetryHandle`] with a capacity bound.
+/// Constructs a paired [`SpanCollector`] and [`CaptureHandle`] with a capacity bound.
 #[must_use]
-pub fn create_telemetry_layer(
+pub fn create_capture_layer(
     service_name: impl Into<String>,
     max_spans: u32,
-) -> (ComponentTelemetryLayer, TelemetryHandle) {
+) -> (SpanCollector, CaptureHandle) {
     let service_name = service_name.into();
     let trace_seed = blake3::hash(service_name.as_bytes());
     let trace_id = trace_seed.to_hex()[..32].to_string();
     let inner = std::sync::Arc::new(std::sync::Mutex::new(layer::CaptureBuffer::new(max_spans)));
-    let collector = ComponentTelemetryLayer {
+    let collector = SpanCollector {
         inner: std::sync::Arc::clone(&inner),
     };
-    let handle = TelemetryHandle {
+    let handle = CaptureHandle {
         service_name,
         trace_id,
         inner,
@@ -82,14 +96,14 @@ pub fn create_telemetry_layer(
     (collector, handle)
 }
 
-/// Runs `f` inside a scoped `tracing` subscriber backed by [`ComponentTelemetryLayer`],
-/// returning both the closure output and the [`TelemetryHandle`].
+/// Runs `f` inside a scoped `tracing` subscriber backed by [`SpanCollector`],
+/// returning both the closure output and the [`CaptureHandle`].
 pub fn capture_scoped<T>(
     service_name: impl Into<String>,
     max_spans: u32,
     f: impl FnOnce() -> T,
-) -> (T, TelemetryHandle) {
-    let (collector, handle) = create_telemetry_layer(service_name, max_spans);
+) -> (T, CaptureHandle) {
+    let (collector, handle) = create_capture_layer(service_name, max_spans);
     let subscriber = tracing_subscriber::registry().with(collector);
     let output = tracing::subscriber::with_default(subscriber, f);
     (output, handle)

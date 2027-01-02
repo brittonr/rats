@@ -1,7 +1,7 @@
 #[path = "model/facts.rs"]
 pub(super) mod facts;
 #[path = "model/owners.rs"]
-mod owners;
+pub(super) mod owners;
 #[path = "model/routes.rs"]
 mod routes;
 #[path = "model/state.rs"]

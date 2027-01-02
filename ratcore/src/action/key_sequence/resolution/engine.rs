@@ -122,7 +122,10 @@ impl<'a> ResolutionView<'a> {
         if !self.active_match(candidate) {
             return BindingDecision::InactiveLayer;
         }
-        if !candidate.binding.enabled {
+        if !matches!(
+            candidate.binding.availability(),
+            super::super::catalog::BindingAvailability::Enabled
+        ) {
             return BindingDecision::Disabled;
         }
         if selection.modal_blocked {
@@ -213,7 +216,12 @@ fn select_level<'a>(
             .iter()
             .copied()
             .filter(|candidate| view.active_match(candidate))
-            .filter(|candidate| candidate.binding.enabled)
+            .filter(|candidate| {
+                matches!(
+                    candidate.binding.availability(),
+                    super::super::catalog::BindingAvailability::Enabled
+                )
+            })
             .filter(|candidate| candidate.layer.precedence == precedence)
             .collect::<Vec<_>>();
         if !eligible.is_empty() {

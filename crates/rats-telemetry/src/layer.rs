@@ -1,8 +1,5 @@
 //! Tracing subscriber layer capturing bounded span durations and hierarchy.
 
-use crate::export;
-use crate::model;
-
 #[derive(Clone, Debug)]
 struct ActiveSpanTiming {
     otel_span_id: String,
@@ -22,22 +19,22 @@ pub(crate) struct CaptureBuffer {
     max_spans: usize,
     next_seq: u64,
     dropped_spans: u64,
-    spans: Vec<model::RecordedSpan>,
+    spans: Vec<crate::model::RecordedSpan>,
 }
 
 impl CaptureBuffer {
     pub(crate) fn new(max_spans: u32) -> Self {
         let origin_unix_nano =
             match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-                Ok(elapsed) => saturating_u128_to_u64(elapsed.as_nanos()),
+                Ok(elapsed) => duration_to_nanos_u64(elapsed),
                 Err(_) => 0,
             };
-        let bounded = max_spans.min(model::MAX_RECORDED_SPANS);
-        let max_capacity = usize::try_from(bounded).ok().unwrap_or(0);
+        let bounded = max_spans.min(crate::model::MAX_RECORDED_SPANS);
+        let max_spans_count = usize::try_from(bounded).ok().unwrap_or(0);
         Self {
             origin_instant: std::time::Instant::now(),
             origin_unix_nano,
-            max_spans: max_capacity,
+            max_spans: max_spans_count,
             next_seq: 1,
             dropped_spans: 0,
             spans: Vec::new(),
@@ -52,13 +49,13 @@ impl CaptureBuffer {
 
     fn unix_nano_for(&self, instant: std::time::Instant) -> u64 {
         let delta = match instant.checked_duration_since(self.origin_instant) {
-            Some(elapsed) => saturating_u128_to_u64(elapsed.as_nanos()),
+            Some(elapsed) => duration_to_nanos_u64(elapsed),
             None => 0,
         };
         self.origin_unix_nano.saturating_add(delta)
     }
 
-    pub(crate) fn snapshot(&self) -> (Vec<model::RecordedSpan>, u64) {
+    pub(crate) fn snapshot(&self) -> (Vec<crate::model::RecordedSpan>, u64) {
         (self.spans.clone(), self.dropped_spans)
     }
 
@@ -70,7 +67,7 @@ impl CaptureBuffer {
 
 /// [`tracing_subscriber::Layer`] recording bounded span timing and component attribution.
 #[derive(Clone, Debug)]
-pub struct ComponentTelemetryLayer {
+pub struct SpanCollector {
     pub(crate) inner: std::sync::Arc<std::sync::Mutex<CaptureBuffer>>,
 }
 
@@ -113,7 +110,7 @@ impl tracing::field::Visit for FieldCollector {
     }
 }
 
-impl<S> tracing_subscriber::Layer<S> for ComponentTelemetryLayer
+impl<S> tracing_subscriber::Layer<S> for SpanCollector
 where
     S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
 {
@@ -146,11 +143,16 @@ where
             .get("component")
             .cloned()
             .unwrap_or_else(|| {
-                export::derive_component(export::SpanLabel {
+                crate::export::derive_component(crate::export::SpanLabel {
                     name: &name,
                     target: &target,
                 })
             });
+        debug_assert!(!name.is_empty(), "tracing span name must be non-empty");
+        debug_assert!(
+            !component.is_empty(),
+            "derived span component must be non-empty"
+        );
 
         let now = std::time::Instant::now();
         let (otel_span_id, start_unix_nano) = {
@@ -182,7 +184,7 @@ where
         };
         let ended_at = std::time::Instant::now();
         let duration_ns = match ended_at.checked_duration_since(timing.started_at) {
-            Some(elapsed) => saturating_u128_to_u64(elapsed.as_nanos()),
+            Some(elapsed) => duration_to_nanos_u64(elapsed),
             None => 0,
         };
 
@@ -194,7 +196,11 @@ where
             return;
         }
         let end_unix_nano = guard.unix_nano_for(ended_at);
-        guard.spans.push(model::RecordedSpan {
+        debug_assert!(
+            end_unix_nano >= timing.start_unix_nano,
+            "span end timestamp must not precede start"
+        );
+        guard.spans.push(crate::model::RecordedSpan {
             span_id: timing.otel_span_id,
             parent_span_id: timing.parent_otel_span_id,
             name: timing.name,
@@ -205,9 +211,16 @@ where
             duration_ns,
             attributes: timing.attributes,
         });
+        debug_assert!(
+            guard.spans.len() <= guard.max_spans,
+            "recorded spans must remain within capacity bound"
+        );
     }
 }
 
-fn saturating_u128_to_u64(value: u128) -> u64 {
-    u64::try_from(value).ok().unwrap_or(u64::MAX)
+fn duration_to_nanos_u64(duration: std::time::Duration) -> u64 {
+    duration
+        .as_secs()
+        .saturating_mul(1_000_000_000)
+        .saturating_add(u64::from(duration.subsec_nanos()))
 }
