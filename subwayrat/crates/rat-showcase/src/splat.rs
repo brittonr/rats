@@ -18,10 +18,9 @@ use rat_splat::{
     TerminalCellHeight, TerminalCellWidth, TerminalImageBounds, TerminalImageLimits,
     write_prepared_terminal_image,
 };
-use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::widgets::{Paragraph, Widget};
+use ratatui::widgets::Paragraph;
 use splat_core::orbit::{OrbitCamera, SplatCameraInput};
 use splat_core::{SplatError, SplatScene, fixture};
 
@@ -157,6 +156,7 @@ impl SplatPanel {
         self.renders
     }
 
+    #[cfg(test)]
     pub(crate) const fn fixture(&self) -> SplatFixture {
         self.fixture
     }

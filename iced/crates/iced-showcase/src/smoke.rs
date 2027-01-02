@@ -44,15 +44,188 @@ pub enum NativeSmokeStatus {
     Fail,
 }
 
+/// Per-stage outcome payload of a native Iced smoke receipt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NativeSmokeOutcome {
+    /// Complete bounded smoke pass with all three render/interaction stages recorded.
+    Passed {
+        /// Reached stage (expected `"post-interaction-render"`).
+        stage: String,
+        /// Deterministic exit classification (expected `"bounded-smoke-complete"`).
+        exit_reason: String,
+        /// Whether initial native redraw evidence was observed.
+        initial_render: bool,
+        /// Whether the shared transition accepted the interaction.
+        interaction_accepted: bool,
+        /// Whether a redraw was observed after accepted interaction state.
+        post_interaction_render: bool,
+        /// Unexpected diagnostic decoded from external JSON (rejected by validation).
+        diagnostic: Option<String>,
+    },
+    /// Failed before the initial render completed.
+    FailedBeforeRender {
+        /// Failing stage label.
+        stage: String,
+        /// Deterministic exit classification.
+        exit_reason: String,
+        /// Classified runtime diagnostic.
+        diagnostic: Option<String>,
+    },
+    /// Failed after the initial render completed, before interaction acceptance.
+    FailedAfterInitialRender {
+        /// Failing stage label.
+        stage: String,
+        /// Deterministic exit classification.
+        exit_reason: String,
+        /// Classified runtime diagnostic.
+        diagnostic: Option<String>,
+    },
+    /// Failed after interaction acceptance, before post-interaction render completed.
+    FailedAfterInteraction {
+        /// Failing stage label.
+        stage: String,
+        /// Deterministic exit classification.
+        exit_reason: String,
+        /// Classified runtime diagnostic.
+        diagnostic: Option<String>,
+    },
+    /// Contradictory failure combination decoded from external JSON.
+    FailedContradictory {
+        /// Failing stage label.
+        stage: String,
+        /// Deterministic exit classification.
+        exit_reason: String,
+        /// Decoded initial-render flag.
+        initial_render: bool,
+        /// Decoded interaction-accepted flag.
+        interaction_accepted: bool,
+        /// Decoded post-interaction-render flag.
+        post_interaction_render: bool,
+        /// Classified runtime diagnostic.
+        diagnostic: Option<String>,
+    },
+}
+
+impl NativeSmokeOutcome {
+    /// Pass or fail status derived from the stage variant.
+    #[must_use]
+    pub const fn status(&self) -> NativeSmokeStatus {
+        match self {
+            Self::Passed { .. } => NativeSmokeStatus::Pass,
+            Self::FailedBeforeRender { .. }
+            | Self::FailedAfterInitialRender { .. }
+            | Self::FailedAfterInteraction { .. }
+            | Self::FailedContradictory { .. } => NativeSmokeStatus::Fail,
+        }
+    }
+
+    /// Last reached or failed stage label.
+    #[must_use]
+    pub fn stage(&self) -> &str {
+        match self {
+            Self::Passed { stage, .. }
+            | Self::FailedBeforeRender { stage, .. }
+            | Self::FailedAfterInitialRender { stage, .. }
+            | Self::FailedAfterInteraction { stage, .. }
+            | Self::FailedContradictory { stage, .. } => stage,
+        }
+    }
+
+    /// Deterministic exit classification.
+    #[must_use]
+    pub fn exit_reason(&self) -> &str {
+        match self {
+            Self::Passed { exit_reason, .. }
+            | Self::FailedBeforeRender { exit_reason, .. }
+            | Self::FailedAfterInitialRender { exit_reason, .. }
+            | Self::FailedAfterInteraction { exit_reason, .. }
+            | Self::FailedContradictory { exit_reason, .. } => exit_reason,
+        }
+    }
+
+    /// Runtime diagnostic, when present.
+    #[must_use]
+    pub fn diagnostic(&self) -> Option<&str> {
+        match self {
+            Self::Passed { diagnostic, .. }
+            | Self::FailedBeforeRender { diagnostic, .. }
+            | Self::FailedAfterInitialRender { diagnostic, .. }
+            | Self::FailedAfterInteraction { diagnostic, .. }
+            | Self::FailedContradictory { diagnostic, .. } => diagnostic.as_deref(),
+        }
+    }
+
+    /// Whether initial native redraw evidence was observed.
+    #[must_use]
+    pub const fn initial_render(&self) -> bool {
+        match self {
+            Self::Passed { initial_render, .. }
+            | Self::FailedContradictory { initial_render, .. } => *initial_render,
+            Self::FailedBeforeRender { .. } => false,
+            Self::FailedAfterInitialRender { .. } | Self::FailedAfterInteraction { .. } => true,
+        }
+    }
+
+    /// Whether the shared transition accepted the interaction.
+    #[must_use]
+    pub const fn interaction_accepted(&self) -> bool {
+        match self {
+            Self::Passed {
+                interaction_accepted,
+                ..
+            }
+            | Self::FailedContradictory {
+                interaction_accepted,
+                ..
+            } => *interaction_accepted,
+            Self::FailedBeforeRender { .. } | Self::FailedAfterInitialRender { .. } => false,
+            Self::FailedAfterInteraction { .. } => true,
+        }
+    }
+
+    /// Whether a redraw was observed after accepted interaction state.
+    #[must_use]
+    pub const fn post_interaction_render(&self) -> bool {
+        match self {
+            Self::Passed {
+                post_interaction_render,
+                ..
+            }
+            | Self::FailedContradictory {
+                post_interaction_render,
+                ..
+            } => *post_interaction_render,
+            Self::FailedBeforeRender { .. }
+            | Self::FailedAfterInitialRender { .. }
+            | Self::FailedAfterInteraction { .. } => false,
+        }
+    }
+}
+
+/// Flat JSON wire representation preserving the exact `iced.native-smoke.v1` schema.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct NativeSmokeReceiptWire {
+    schema: String,
+    status: NativeSmokeStatus,
+    stage: String,
+    target: String,
+    iced_version: String,
+    backend: String,
+    fixture_ids: Vec<String>,
+    initial_render: bool,
+    interaction: String,
+    interaction_accepted: bool,
+    post_interaction_render: bool,
+    exit_reason: String,
+    diagnostic: Option<String>,
+}
+
 /// Deterministic native Iced smoke receipt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "NativeSmokeReceiptWire", into = "NativeSmokeReceiptWire")]
 pub struct NativeSmokeReceipt {
     /// Receipt schema.
     pub schema: String,
-    /// Pass or fail.
-    pub status: NativeSmokeStatus,
-    /// Last reached or failed stage.
-    pub stage: String,
     /// Cargo target triple.
     pub target: String,
     /// Pinned Iced release.
@@ -61,28 +234,166 @@ pub struct NativeSmokeReceipt {
     pub backend: String,
     /// Fixed fixture identities mounted by the smoke.
     pub fixture_ids: Vec<String>,
-    /// Whether initial native redraw evidence was observed.
-    pub initial_render: bool,
     /// Bounded interaction delivered through the Iced update path.
     pub interaction: String,
-    /// Whether the shared transition accepted the interaction.
-    pub interaction_accepted: bool,
-    /// Whether a redraw was observed after accepted interaction state.
-    pub post_interaction_render: bool,
-    /// Deterministic exit classification.
-    pub exit_reason: String,
-    /// Classified runtime diagnostic for failures.
-    pub diagnostic: Option<String>,
+    /// Per-stage outcome payload (pass or classified stage failure).
+    pub outcome: NativeSmokeOutcome,
+}
+
+impl From<NativeSmokeReceiptWire> for NativeSmokeReceipt {
+    fn from(wire: NativeSmokeReceiptWire) -> Self {
+        let outcome = match wire.status {
+            NativeSmokeStatus::Pass => NativeSmokeOutcome::Passed {
+                stage: wire.stage,
+                exit_reason: wire.exit_reason,
+                initial_render: wire.initial_render,
+                interaction_accepted: wire.interaction_accepted,
+                post_interaction_render: wire.post_interaction_render,
+                diagnostic: wire.diagnostic,
+            },
+            NativeSmokeStatus::Fail => match (
+                wire.initial_render,
+                wire.interaction_accepted,
+                wire.post_interaction_render,
+            ) {
+                (false, false, false) => NativeSmokeOutcome::FailedBeforeRender {
+                    stage: wire.stage,
+                    exit_reason: wire.exit_reason,
+                    diagnostic: wire.diagnostic,
+                },
+                (true, false, false) => NativeSmokeOutcome::FailedAfterInitialRender {
+                    stage: wire.stage,
+                    exit_reason: wire.exit_reason,
+                    diagnostic: wire.diagnostic,
+                },
+                (true, true, false) => NativeSmokeOutcome::FailedAfterInteraction {
+                    stage: wire.stage,
+                    exit_reason: wire.exit_reason,
+                    diagnostic: wire.diagnostic,
+                },
+                (initial_render, interaction_accepted, post_interaction_render) => {
+                    NativeSmokeOutcome::FailedContradictory {
+                        stage: wire.stage,
+                        exit_reason: wire.exit_reason,
+                        initial_render,
+                        interaction_accepted,
+                        post_interaction_render,
+                        diagnostic: wire.diagnostic,
+                    }
+                }
+            },
+        };
+        Self {
+            schema: wire.schema,
+            target: wire.target,
+            iced_version: wire.iced_version,
+            backend: wire.backend,
+            fixture_ids: wire.fixture_ids,
+            interaction: wire.interaction,
+            outcome,
+        }
+    }
+}
+
+impl From<NativeSmokeReceipt> for NativeSmokeReceiptWire {
+    fn from(receipt: NativeSmokeReceipt) -> Self {
+        let status = receipt.outcome.status();
+        let initial_render = receipt.outcome.initial_render();
+        let interaction_accepted = receipt.outcome.interaction_accepted();
+        let post_interaction_render = receipt.outcome.post_interaction_render();
+        let (stage, exit_reason, diagnostic) = match receipt.outcome {
+            NativeSmokeOutcome::Passed {
+                stage,
+                exit_reason,
+                diagnostic,
+                ..
+            }
+            | NativeSmokeOutcome::FailedBeforeRender {
+                stage,
+                exit_reason,
+                diagnostic,
+            }
+            | NativeSmokeOutcome::FailedAfterInitialRender {
+                stage,
+                exit_reason,
+                diagnostic,
+            }
+            | NativeSmokeOutcome::FailedAfterInteraction {
+                stage,
+                exit_reason,
+                diagnostic,
+            }
+            | NativeSmokeOutcome::FailedContradictory {
+                stage,
+                exit_reason,
+                diagnostic,
+                ..
+            } => (stage, exit_reason, diagnostic),
+        };
+        Self {
+            schema: receipt.schema,
+            status,
+            stage,
+            target: receipt.target,
+            iced_version: receipt.iced_version,
+            backend: receipt.backend,
+            fixture_ids: receipt.fixture_ids,
+            initial_render,
+            interaction: receipt.interaction,
+            interaction_accepted,
+            post_interaction_render,
+            exit_reason,
+            diagnostic,
+        }
+    }
 }
 
 impl NativeSmokeReceipt {
-    /// Builds the accepted native smoke receipt for the window path a run took.
+    /// Pass or fail status.
     #[must_use]
-    pub fn passed(backend: &str) -> Self {
+    pub const fn status(&self) -> NativeSmokeStatus {
+        self.outcome.status()
+    }
+
+    /// Last reached or failed stage.
+    #[must_use]
+    pub fn stage(&self) -> &str {
+        self.outcome.stage()
+    }
+
+    /// Deterministic exit classification.
+    #[must_use]
+    pub fn exit_reason(&self) -> &str {
+        self.outcome.exit_reason()
+    }
+
+    /// Classified runtime diagnostic for failures.
+    #[must_use]
+    pub fn diagnostic(&self) -> Option<&str> {
+        self.outcome.diagnostic()
+    }
+
+    /// Whether initial native redraw evidence was observed.
+    #[must_use]
+    pub const fn initial_render(&self) -> bool {
+        self.outcome.initial_render()
+    }
+
+    /// Whether the shared transition accepted the interaction.
+    #[must_use]
+    pub const fn interaction_accepted(&self) -> bool {
+        self.outcome.interaction_accepted()
+    }
+
+    /// Whether a redraw was observed after accepted interaction state.
+    #[must_use]
+    pub const fn post_interaction_render(&self) -> bool {
+        self.outcome.post_interaction_render()
+    }
+
+    fn with_outcome(backend: &str, outcome: NativeSmokeOutcome) -> Self {
         Self {
             schema: NATIVE_SMOKE_SCHEMA.to_string(),
-            status: NativeSmokeStatus::Pass,
-            stage: "post-interaction-render".to_string(),
             target: crate::TARGET_TRIPLE.to_string(),
             iced_version: crate::ICED_VERSION.to_string(),
             backend: backend.to_string(),
@@ -90,37 +401,39 @@ impl NativeSmokeReceipt {
                 .iter()
                 .map(|fixture| (*fixture).to_string())
                 .collect(),
-            initial_render: true,
             interaction: "workspace-shell.positive".to_string(),
-            interaction_accepted: true,
-            post_interaction_render: true,
-            exit_reason: "bounded-smoke-complete".to_string(),
-            diagnostic: None,
+            outcome,
         }
+    }
+
+    /// Builds the accepted native smoke receipt for the window path a run took.
+    #[must_use]
+    pub fn passed(backend: &str) -> Self {
+        Self::with_outcome(
+            backend,
+            NativeSmokeOutcome::Passed {
+                stage: "post-interaction-render".to_string(),
+                exit_reason: "bounded-smoke-complete".to_string(),
+                initial_render: true,
+                interaction_accepted: true,
+                post_interaction_render: true,
+                diagnostic: None,
+            },
+        )
     }
 
     /// Builds a fail-closed stage receipt. `backend` is the window path the run took, or the
     /// compiled-set label when the run ended before any path was chosen.
     #[must_use]
     pub fn failed(backend: &str, stage: impl Into<String>, diagnostic: impl Into<String>) -> Self {
-        Self {
-            schema: NATIVE_SMOKE_SCHEMA.to_string(),
-            status: NativeSmokeStatus::Fail,
-            stage: stage.into(),
-            target: crate::TARGET_TRIPLE.to_string(),
-            iced_version: crate::ICED_VERSION.to_string(),
-            backend: backend.to_string(),
-            fixture_ids: NATIVE_SMOKE_FIXTURES
-                .iter()
-                .map(|fixture| (*fixture).to_string())
-                .collect(),
-            initial_render: false,
-            interaction: "workspace-shell.positive".to_string(),
-            interaction_accepted: false,
-            post_interaction_render: false,
-            exit_reason: "native-smoke-failed".to_string(),
-            diagnostic: Some(diagnostic.into()),
-        }
+        Self::with_outcome(
+            backend,
+            NativeSmokeOutcome::FailedBeforeRender {
+                stage: stage.into(),
+                exit_reason: "native-smoke-failed".to_string(),
+                diagnostic: Some(diagnostic.into()),
+            },
+        )
     }
 
     /// Builds a fail-closed stage receipt that records how far the run had progressed.
@@ -131,25 +444,56 @@ impl NativeSmokeReceipt {
         stage: impl Into<String>,
         diagnostic: impl Into<String>,
     ) -> Self {
-        let mut receipt = Self::failed(backend, stage, diagnostic);
-        receipt.initial_render = progress != SmokeProgress::Starting;
-        receipt.interaction_accepted = progress == SmokeProgress::InteractionAccepted;
-        receipt
+        let stage = stage.into();
+        let exit_reason = "native-smoke-failed".to_string();
+        let diagnostic = Some(diagnostic.into());
+        let outcome = match progress {
+            SmokeProgress::Starting => NativeSmokeOutcome::FailedBeforeRender {
+                stage,
+                exit_reason,
+                diagnostic,
+            },
+            SmokeProgress::InitialRender => NativeSmokeOutcome::FailedAfterInitialRender {
+                stage,
+                exit_reason,
+                diagnostic,
+            },
+            SmokeProgress::InteractionAccepted => NativeSmokeOutcome::FailedAfterInteraction {
+                stage,
+                exit_reason,
+                diagnostic,
+            },
+        };
+        Self::with_outcome(backend, outcome)
     }
 
     /// Builds the receipt for a run that did not end within the deadline, naming the stage that
     /// never completed.
     #[must_use]
     pub fn deadline_exceeded(backend: &str, progress: SmokeProgress) -> Self {
-        let stage = progress.pending_stage();
-        let mut receipt = Self::failed_at(
-            backend,
-            progress,
-            stage,
-            format!("the {stage} stage did not complete within {SMOKE_DEADLINE_SECONDS} seconds"),
-        );
-        receipt.exit_reason = "deadline-exceeded".to_string();
-        receipt
+        let stage = progress.pending_stage().to_string();
+        let exit_reason = "deadline-exceeded".to_string();
+        let diagnostic = Some(format!(
+            "the {stage} stage did not complete within {SMOKE_DEADLINE_SECONDS} seconds"
+        ));
+        let outcome = match progress {
+            SmokeProgress::Starting => NativeSmokeOutcome::FailedBeforeRender {
+                stage,
+                exit_reason,
+                diagnostic,
+            },
+            SmokeProgress::InitialRender => NativeSmokeOutcome::FailedAfterInitialRender {
+                stage,
+                exit_reason,
+                diagnostic,
+            },
+            SmokeProgress::InteractionAccepted => NativeSmokeOutcome::FailedAfterInteraction {
+                stage,
+                exit_reason,
+                diagnostic,
+            },
+        };
+        Self::with_outcome(backend, outcome)
     }
 }
 
@@ -216,14 +560,20 @@ pub fn validate_native_smoke_receipt(receipt: &NativeSmokeReceipt) -> Vec<Native
             "native Iced smoke fixture set is stale or reordered",
         ));
     }
-    match receipt.status {
-        NativeSmokeStatus::Pass
-            if !receipt.initial_render
-                || !receipt.interaction_accepted
-                || !receipt.post_interaction_render
-                || receipt.stage != "post-interaction-render"
-                || receipt.exit_reason != "bounded-smoke-complete"
-                || receipt.diagnostic.is_some() =>
+    match &receipt.outcome {
+        NativeSmokeOutcome::Passed {
+            stage,
+            exit_reason,
+            initial_render,
+            interaction_accepted,
+            post_interaction_render,
+            diagnostic,
+        } if !*initial_render
+            || !*interaction_accepted
+            || !*post_interaction_render
+            || stage != "post-interaction-render"
+            || exit_reason != "bounded-smoke-complete"
+            || diagnostic.is_some() =>
         {
             issues.push(smoke_issue(
                 NativeSmokeIssueCode::IncompletePass,
@@ -231,14 +581,19 @@ pub fn validate_native_smoke_receipt(receipt: &NativeSmokeReceipt) -> Vec<Native
                 "passing native receipt requires initial and post-interaction render evidence",
             ));
         }
-        NativeSmokeStatus::Fail
-            if receipt.stage.trim().is_empty()
-                || receipt
-                    .diagnostic
-                    .as_deref()
-                    .unwrap_or_default()
-                    .trim()
-                    .is_empty() =>
+        NativeSmokeOutcome::FailedBeforeRender {
+            stage, diagnostic, ..
+        }
+        | NativeSmokeOutcome::FailedAfterInitialRender {
+            stage, diagnostic, ..
+        }
+        | NativeSmokeOutcome::FailedAfterInteraction {
+            stage, diagnostic, ..
+        }
+        | NativeSmokeOutcome::FailedContradictory {
+            stage, diagnostic, ..
+        } if stage.trim().is_empty()
+            || diagnostic.as_deref().unwrap_or_default().trim().is_empty() =>
         {
             issues.push(smoke_issue(
                 NativeSmokeIssueCode::UnclassifiedFailure,
@@ -246,18 +601,16 @@ pub fn validate_native_smoke_receipt(receipt: &NativeSmokeReceipt) -> Vec<Native
                 "failed native receipt requires a stage and diagnostic",
             ));
         }
-        NativeSmokeStatus::Pass | NativeSmokeStatus::Fail => {}
+        _ => {}
     }
-    if receipt.status == NativeSmokeStatus::Fail
-        && !FAILURE_STAGES.contains(&receipt.stage.as_str())
-    {
+    if receipt.status() == NativeSmokeStatus::Fail && !FAILURE_STAGES.contains(&receipt.stage()) {
         issues.push(smoke_issue(
             NativeSmokeIssueCode::UnsupportedFailureStage,
             "stage",
             "failed native receipt stage is outside the bounded vocabulary",
         ));
     }
-    if receipt.status == NativeSmokeStatus::Fail && failure_flags_contradict_stage(receipt) {
+    if receipt.status() == NativeSmokeStatus::Fail && failure_flags_contradict_stage(receipt) {
         issues.push(smoke_issue(
             NativeSmokeIssueCode::ContradictoryFailure,
             "stage",
@@ -274,7 +627,7 @@ fn backend_matches(receipt: &NativeSmokeReceipt) -> bool {
     let path = family
         .runtime_backends()
         .contains(&receipt.backend.as_str());
-    match receipt.status {
+    match receipt.status() {
         NativeSmokeStatus::Pass => path,
         NativeSmokeStatus::Fail => path || receipt.backend == family.compiled_backend(),
     }
@@ -283,14 +636,24 @@ fn backend_matches(receipt: &NativeSmokeReceipt) -> bool {
 /// A failed run never claims the final render, and a stage can only be reached after the
 /// stages before it, so the progress flags must agree with the stage that failed.
 fn failure_flags_contradict_stage(receipt: &NativeSmokeReceipt) -> bool {
-    if receipt.post_interaction_render {
-        return true;
-    }
-    match receipt.stage.as_str() {
-        "timeout" | "close-before-complete" => false,
-        "post-interaction-render" => !receipt.initial_render || !receipt.interaction_accepted,
-        "interaction" => !receipt.initial_render || receipt.interaction_accepted,
-        _ => receipt.initial_render || receipt.interaction_accepted,
+    match &receipt.outcome {
+        NativeSmokeOutcome::Passed { .. } => false,
+        NativeSmokeOutcome::FailedContradictory { .. } => true,
+        NativeSmokeOutcome::FailedBeforeRender { stage, .. } => {
+            matches!(stage.as_str(), "interaction" | "post-interaction-render")
+        }
+        NativeSmokeOutcome::FailedAfterInitialRender { stage, .. } => {
+            !matches!(
+                stage.as_str(),
+                "interaction" | "timeout" | "close-before-complete"
+            )
+        }
+        NativeSmokeOutcome::FailedAfterInteraction { stage, .. } => {
+            !matches!(
+                stage.as_str(),
+                "post-interaction-render" | "timeout" | "close-before-complete"
+            )
+        }
     }
 }
 
@@ -329,6 +692,12 @@ pub enum SmokeEvent {
     InteractionRejected,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SmokeRunState {
+    Running(SmokeProgress),
+    Ended(SmokeProgress),
+}
+
 /// Pure state of one native smoke run: the window path it took, how far it has progressed, and
 /// whether it has ended.
 ///
@@ -338,8 +707,7 @@ pub enum SmokeEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SmokeRun {
     backend: &'static str,
-    progress: SmokeProgress,
-    ended: bool,
+    state: SmokeRunState,
 }
 
 impl SmokeRun {
@@ -348,42 +716,44 @@ impl SmokeRun {
     pub const fn new(backend: &'static str) -> Self {
         Self {
             backend,
-            progress: SmokeProgress::Starting,
-            ended: false,
+            state: SmokeRunState::Running(SmokeProgress::Starting),
         }
     }
 
     /// Returns how far the run has progressed.
     #[must_use]
     pub const fn progress(&self) -> SmokeProgress {
-        self.progress
+        match self.state {
+            SmokeRunState::Running(progress) | SmokeRunState::Ended(progress) => progress,
+        }
     }
 
     /// Applies one observation from the native shell.
     #[must_use = "the receipt that ends the run must be recorded"]
     pub fn observe(&mut self, event: SmokeEvent) -> Option<NativeSmokeReceipt> {
-        if self.ended {
+        let SmokeRunState::Running(progress) = self.state else {
             return None;
-        }
-        match (self.progress, event) {
+        };
+        match (progress, event) {
             (SmokeProgress::Starting, SmokeEvent::Frame) => {
-                self.progress = SmokeProgress::InitialRender;
+                self.state = SmokeRunState::Running(SmokeProgress::InitialRender);
                 None
             }
             (SmokeProgress::InitialRender, SmokeEvent::InteractionAccepted) => {
-                self.progress = SmokeProgress::InteractionAccepted;
+                self.state = SmokeRunState::Running(SmokeProgress::InteractionAccepted);
                 None
             }
-            (SmokeProgress::InitialRender, SmokeEvent::InteractionRejected) => {
-                self.end(NativeSmokeReceipt::failed_at(
+            (SmokeProgress::InitialRender, SmokeEvent::InteractionRejected) => self.end(
+                progress,
+                NativeSmokeReceipt::failed_at(
                     self.backend,
-                    self.progress,
+                    progress,
                     "interaction",
                     "the shared transition rejected the bounded interaction",
-                ))
-            }
+                ),
+            ),
             (SmokeProgress::InteractionAccepted, SmokeEvent::Frame) => {
-                self.end(NativeSmokeReceipt::passed(self.backend))
+                self.end(progress, NativeSmokeReceipt::passed(self.backend))
             }
             _ => None,
         }
@@ -392,31 +762,38 @@ impl SmokeRun {
     /// Reports that the deadline passed before the run ended.
     #[must_use = "the receipt that ends the run must be recorded"]
     pub fn deadline_elapsed(&mut self) -> Option<NativeSmokeReceipt> {
-        if self.ended {
+        let SmokeRunState::Running(progress) = self.state else {
             return None;
-        }
-        self.end(NativeSmokeReceipt::deadline_exceeded(
-            self.backend,
-            self.progress,
-        ))
+        };
+        self.end(
+            progress,
+            NativeSmokeReceipt::deadline_exceeded(self.backend, progress),
+        )
     }
 
     /// Reports that the window was closed before the run ended.
     #[must_use = "the receipt that ends the run must be recorded"]
     pub fn close_requested(&mut self) -> Option<NativeSmokeReceipt> {
-        if self.ended {
+        let SmokeRunState::Running(progress) = self.state else {
             return None;
-        }
-        self.end(NativeSmokeReceipt::failed_at(
-            self.backend,
-            self.progress,
-            "close-before-complete",
-            "native close arrived before bounded smoke completion",
-        ))
+        };
+        self.end(
+            progress,
+            NativeSmokeReceipt::failed_at(
+                self.backend,
+                progress,
+                "close-before-complete",
+                "native close arrived before bounded smoke completion",
+            ),
+        )
     }
 
-    fn end(&mut self, receipt: NativeSmokeReceipt) -> Option<NativeSmokeReceipt> {
-        self.ended = true;
+    fn end(
+        &mut self,
+        progress: SmokeProgress,
+        receipt: NativeSmokeReceipt,
+    ) -> Option<NativeSmokeReceipt> {
+        self.state = SmokeRunState::Ended(progress);
         Some(receipt)
     }
 }
@@ -565,7 +942,7 @@ mod tests {
                 validate_native_smoke_receipt(&failed).is_empty(),
                 "stage={stage}"
             );
-            assert_eq!(failed.status, NativeSmokeStatus::Fail);
+            assert_eq!(failed.status(), NativeSmokeStatus::Fail);
         }
     }
 
@@ -574,7 +951,13 @@ mod tests {
         let mut receipt = passed();
         receipt.backend = "wgpu".to_string();
         receipt.fixture_ids.pop();
-        receipt.post_interaction_render = false;
+        if let NativeSmokeOutcome::Passed {
+            post_interaction_render,
+            ..
+        } = &mut receipt.outcome
+        {
+            *post_interaction_render = false;
+        }
         let issues = validate_native_smoke_receipt(&receipt);
         assert!(
             issues
@@ -656,16 +1039,17 @@ mod tests {
             let receipt = run_after(&setup)
                 .deadline_elapsed()
                 .expect("a stalled run ends at the deadline");
-            assert_eq!(receipt.status, NativeSmokeStatus::Fail, "{stage}");
-            assert_eq!(receipt.stage, stage);
-            assert_eq!(receipt.exit_reason, "deadline-exceeded", "{stage}");
-            assert_eq!(receipt.initial_render, initial_render, "{stage}");
+            assert_eq!(receipt.status(), NativeSmokeStatus::Fail, "{stage}");
+            assert_eq!(receipt.stage(), stage);
+            assert_eq!(receipt.exit_reason(), "deadline-exceeded", "{stage}");
+            assert_eq!(receipt.initial_render(), initial_render, "{stage}");
             assert_eq!(
-                receipt.interaction_accepted, interaction_accepted,
+                receipt.interaction_accepted(),
+                interaction_accepted,
                 "{stage}"
             );
-            assert!(!receipt.post_interaction_render, "{stage}");
-            let diagnostic = receipt.diagnostic.as_deref().expect("a diagnostic");
+            assert!(!receipt.post_interaction_render(), "{stage}");
+            let diagnostic = receipt.diagnostic().expect("a diagnostic");
             assert!(
                 diagnostic.contains(stage)
                     && diagnostic.contains(&SMOKE_DEADLINE_SECONDS.to_string()),
@@ -686,10 +1070,10 @@ mod tests {
         let receipt = run
             .observe(SmokeEvent::InteractionRejected)
             .expect("a rejection ends the run");
-        assert_eq!(receipt.stage, "interaction");
-        assert_eq!(receipt.status, NativeSmokeStatus::Fail);
-        assert_eq!(receipt.exit_reason, "native-smoke-failed");
-        assert!(receipt.initial_render && !receipt.interaction_accepted);
+        assert_eq!(receipt.stage(), "interaction");
+        assert_eq!(receipt.status(), NativeSmokeStatus::Fail);
+        assert_eq!(receipt.exit_reason(), "native-smoke-failed");
+        assert!(receipt.initial_render() && !receipt.interaction_accepted());
         assert!(validate_native_smoke_receipt(&receipt).is_empty());
         assert!(
             run.observe(FRAME).is_none(),
@@ -707,11 +1091,11 @@ mod tests {
             let receipt = run_after(&setup)
                 .close_requested()
                 .expect("closing ends an unfinished run");
-            assert_eq!(receipt.stage, "close-before-complete");
-            assert_eq!(receipt.status, NativeSmokeStatus::Fail);
-            assert_eq!(receipt.initial_render, initial_render);
-            assert_eq!(receipt.interaction_accepted, interaction_accepted);
-            assert!(!receipt.post_interaction_render);
+            assert_eq!(receipt.stage(), "close-before-complete");
+            assert_eq!(receipt.status(), NativeSmokeStatus::Fail);
+            assert_eq!(receipt.initial_render(), initial_render);
+            assert_eq!(receipt.interaction_accepted(), interaction_accepted);
+            assert!(!receipt.post_interaction_render());
             assert!(
                 validate_native_smoke_receipt(&receipt).is_empty(),
                 "{:?}",
@@ -801,11 +1185,22 @@ mod tests {
         };
         let backend = host_backend();
         let mut claims_final_render = failed("timeout", "stalled");
-        claims_final_render.post_interaction_render = true;
+        claims_final_render.outcome = NativeSmokeOutcome::FailedContradictory {
+            stage: "timeout".to_string(),
+            exit_reason: "native-smoke-failed".to_string(),
+            initial_render: false,
+            interaction_accepted: false,
+            post_interaction_render: true,
+            diagnostic: Some("stalled".to_string()),
+        };
         assert!(contradicts(&claims_final_render));
 
-        let mut renders_before_init = failed("backend-initialization", "no");
-        renders_before_init.initial_render = true;
+        let renders_before_init = NativeSmokeReceipt::failed_at(
+            backend,
+            SmokeProgress::InitialRender,
+            "backend-initialization",
+            "no",
+        );
         assert!(contradicts(&renders_before_init));
         assert!(contradicts(&NativeSmokeReceipt::failed_at(
             backend,
@@ -935,7 +1330,45 @@ mod tests {
             "{:?}",
             validate_native_smoke_receipt(&receipt)
         );
-        assert_eq!(receipt.stage, "display-preflight");
+        assert_eq!(receipt.stage(), "display-preflight");
+    }
+
+    #[test]
+    fn json_wire_format_round_trips_identically_for_pass_and_stage_failures() {
+        let pass = passed();
+        let pass_json: serde_json::Value =
+            serde_json::to_value(&pass).expect("serialize pass receipt");
+        assert_eq!(pass_json["schema"], NATIVE_SMOKE_SCHEMA);
+        assert_eq!(pass_json["status"], "pass");
+        assert_eq!(pass_json["stage"], "post-interaction-render");
+        assert_eq!(pass_json["initial_render"], true);
+        assert_eq!(pass_json["interaction_accepted"], true);
+        assert_eq!(pass_json["post_interaction_render"], true);
+        assert_eq!(pass_json["exit_reason"], "bounded-smoke-complete");
+        assert!(pass_json["diagnostic"].is_null());
+        let decoded_pass: NativeSmokeReceipt =
+            serde_json::from_value(pass_json).expect("deserialize pass receipt");
+        assert_eq!(decoded_pass, pass);
+
+        let fail = NativeSmokeReceipt::deadline_exceeded(
+            host_backend(),
+            SmokeProgress::InitialRender,
+        );
+        let fail_json: serde_json::Value =
+            serde_json::to_value(&fail).expect("serialize fail receipt");
+        assert_eq!(fail_json["status"], "fail");
+        assert_eq!(fail_json["stage"], "interaction");
+        assert_eq!(fail_json["initial_render"], true);
+        assert_eq!(fail_json["interaction_accepted"], false);
+        assert_eq!(fail_json["post_interaction_render"], false);
+        assert_eq!(fail_json["exit_reason"], "deadline-exceeded");
+        let decoded_fail: NativeSmokeReceipt =
+            serde_json::from_value(fail_json).expect("deserialize fail receipt");
+        assert_eq!(decoded_fail, fail);
+        assert!(matches!(
+            decoded_fail.outcome,
+            NativeSmokeOutcome::FailedAfterInitialRender { .. }
+        ));
     }
 
     #[test]

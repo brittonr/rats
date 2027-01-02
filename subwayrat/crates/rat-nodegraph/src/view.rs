@@ -208,7 +208,7 @@ impl NodeGraphRendererState {
     fn new(width: u16, height: u16) -> Self {
         Self {
             viewport: Viewport::new(width, height),
-            area: Rect::default(),
+            area: Rect::new(0, 0, 0, 0),
             mode: InteractionMode::Normal,
             wiring_cursor: None,
             pointer_capture: false,
@@ -230,9 +230,17 @@ pub struct NodeGraphState {
 impl NodeGraphState {
     pub fn new(graph: Graph, width: u16, height: u16) -> Self {
         let graph_generation = 1;
-        let snapshot = NodeGraphSnapshot::from_graph(graph_generation, &graph)
-            .expect("graph must fit bounded interaction policy");
+        let mut diagnostics = Vec::new();
+        let snapshot = match NodeGraphSnapshot::from_graph(graph_generation, &graph) {
+            Ok(snapshot) => snapshot,
+            Err(diagnostic) => {
+                diagnostics.push(diagnostic);
+                NodeGraphSnapshot::empty(graph_generation)
+            }
+        };
         let bounds_cache = all_node_bounds(&graph);
+        debug_assert_eq!(snapshot.generation(), graph_generation);
+        debug_assert!(bounds_cache.len() <= graph.node_count());
         Self {
             graph,
             graph_generation,
@@ -243,6 +251,7 @@ impl NodeGraphState {
             renderer: NodeGraphRendererState {
                 area: Rect::new(0, 0, width, height),
                 bounds_cache,
+                diagnostics,
                 ..NodeGraphRendererState::new(width, height)
             },
         }
@@ -269,6 +278,8 @@ impl NodeGraphState {
 
     /// Applies one caller-approved compatibility action through graph authority.
     pub fn apply_action(&mut self, action: &GraphAction) {
+        let prior_generation = self.graph_generation;
+        debug_assert!(prior_generation >= 1);
         let accepted = match action {
             GraphAction::EdgeCreated { source, target } => {
                 self.graph.edge_count() < crate::interaction::MAX_INTERACTION_EDGES
@@ -296,6 +307,7 @@ impl NodeGraphState {
         if accepted {
             self.refresh_graph_snapshot();
         }
+        debug_assert!(self.graph_generation >= prior_generation);
     }
 
     pub fn apply_actions(&mut self, actions: &[GraphAction]) {
@@ -306,6 +318,7 @@ impl NodeGraphState {
 
     /// Replaces the graph authority and atomically repairs interaction identities.
     pub fn replace_graph(&mut self, graph: Graph) -> NodeGraphTransition {
+        debug_assert!(self.graph_generation >= 1);
         let generation = self.graph_generation.saturating_add(1);
         let snapshot = match NodeGraphSnapshot::from_graph(generation, &graph) {
             Ok(snapshot) => snapshot,
@@ -323,17 +336,24 @@ impl NodeGraphState {
             self.graph_generation = generation;
             self.graph = graph;
         }
+        debug_assert!(self.graph_generation <= generation);
         transition
     }
 
     fn refresh_graph_snapshot(&mut self) {
-        self.graph_generation = self.graph_generation.saturating_add(1);
-        let snapshot = NodeGraphSnapshot::from_graph(self.graph_generation, &self.graph)
-            .expect("accepted graph must fit bounded interaction policy");
-        let _ = reduce_nodegraph(
-            &mut self.interaction,
-            NodeGraphMessage::ReplaceGraph { snapshot },
-        );
+        let next_generation = self.graph_generation.saturating_add(1);
+        match NodeGraphSnapshot::from_graph(next_generation, &self.graph) {
+            Ok(snapshot) => {
+                self.graph_generation = next_generation;
+                let _ = reduce_nodegraph(
+                    &mut self.interaction,
+                    NodeGraphMessage::ReplaceGraph { snapshot },
+                );
+            }
+            Err(diagnostic) => {
+                self.renderer.diagnostics = vec![diagnostic];
+            }
+        }
     }
 
     /// Dispatches one semantic message and retains diagnostics for renderer output.
@@ -400,10 +420,20 @@ impl NodeBounds {
     }
 }
 
+/// Display cell width for one Unicode scalar value (0, 1, or 2 columns).
+fn char_cell_width(ch: char) -> u16 {
+    match unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) {
+        0 => 0,
+        1 => 1,
+        _ => 2,
+    }
+}
+
 /// Cells `text` occupies on screen: a wide character takes two, so counting characters would
 /// under-size a label and let it overlap the border.
 fn text_width(text: &str) -> u16 {
-    u16::try_from(unicode_width::UnicodeWidthStr::width(text)).unwrap_or(u16::MAX)
+    text.chars()
+        .fold(0u16, |acc, ch| acc.saturating_add(char_cell_width(ch)))
 }
 
 /// The character drawn in each cell of `text`, with `None` for the cell a wide character covers.
@@ -411,16 +441,17 @@ fn text_width(text: &str) -> u16 {
 /// A covered cell must not be written: rewriting it would make the terminal advance past the
 /// wide character and shift the rest of the row.
 fn cell_chars(text: &str) -> Vec<Option<char>> {
-    use unicode_width::UnicodeWidthChar as _;
-
-    let mut cells = Vec::new();
+    let mut cells = Vec::with_capacity(usize::from(text_width(text)));
     for ch in text.chars() {
-        match ch.width().unwrap_or(0) {
+        match char_cell_width(ch) {
             0 => {}
             1 => cells.push(Some(ch)),
             width => {
                 cells.push(Some(ch));
-                cells.extend(std::iter::repeat_n(None, width - 1));
+                cells.extend(std::iter::repeat_n(
+                    None,
+                    usize::from(width.saturating_sub(1)),
+                ));
             }
         }
     }
@@ -446,14 +477,17 @@ pub fn node_bounds(graph: &Graph, node_id: NodeId) -> Option<NodeBounds> {
         .max()
         .unwrap_or(0);
     // "│● label    label ●│" — marker(2) + label + gap(3) + label + marker(2) + borders(2)
-    let port_row_width = 2 + max_input_label + 3 + max_output_label + 2 + 2;
+    let port_row_width = max_input_label
+        .saturating_add(max_output_label)
+        .saturating_add(9);
 
     let width = label_width.max(port_row_width).max(10);
 
     // Height: border top + label row + max(input_ports, output_ports) port rows + border bottom.
-    let port_rows = node.input_ports.len().max(node.output_ports.len()) as u16;
-    let height = 3 + port_rows;
-    let height = height.max(4); // minimum 4 rows
+    let port_rows = u16::try_from(node.input_ports.len().max(node.output_ports.len())).ok()?;
+    let height = 3u16.saturating_add(port_rows).max(4); // minimum 4 rows
+    debug_assert!(width >= 10);
+    debug_assert!(height >= 4);
 
     Some(NodeBounds {
         node_id,
@@ -476,12 +510,13 @@ pub fn port_canvas_position(graph: &Graph, port_id: PortId) -> Option<CanvasPoin
         PortDirection::Input => (&node.input_ports, bounds.x),
         PortDirection::Output => (
             &node.output_ports,
-            bounds.x.plus(bounds.width as i32).minus(1),
+            bounds.x.plus(i32::from(bounds.width)).minus(1),
         ),
     };
 
     let port_index = port_list.iter().position(|p| p.id == port_id)?;
-    let port_y = bounds.y.plus(2 + port_index as i32); // skip top border + label row
+    let port_row = i32::try_from(port_index).ok()?;
+    let port_y = bounds.y.plus(2_i32.saturating_add(port_row)); // skip top border + label row
 
     Some(CanvasPoint::new(side_x, port_y))
 }
@@ -516,26 +551,40 @@ pub fn hit_test(state: &NodeGraphState, point: CanvasPoint) -> HitTarget {
     let canvas_x = point.x.get();
     let canvas_y = point.y.get();
     let bounds_list = all_node_bounds(&state.graph);
+    debug_assert!(bounds_list.len() <= state.graph.node_count());
 
     // Check ports first (they're on node edges, more specific).
     for bounds in &bounds_list {
-        let node = state.graph.node(bounds.node_id).unwrap();
+        let Some(node) = state.graph.node(bounds.node_id) else {
+            continue;
+        };
+        debug_assert!(bounds.width >= 10);
 
         // Input ports — left edge.
         for (i, port) in node.input_ports.iter().enumerate() {
+            let Ok(row_offset) = i32::try_from(i) else {
+                break;
+            };
             let px = bounds.x.get();
-            let py = bounds.y.get() + 2 + i as i32;
+            let py = bounds.y.get().saturating_add(2).saturating_add(row_offset);
             // The border cell and the drawn marker one cell inside it are both the port.
-            if (canvas_x == px || canvas_x == px + 1) && canvas_y == py {
+            if (canvas_x == px || canvas_x == px.saturating_add(1)) && canvas_y == py {
                 return HitTarget::Port(port.id);
             }
         }
 
         // Output ports — right edge.
         for (i, port) in node.output_ports.iter().enumerate() {
-            let px = bounds.x.get() + bounds.width as i32 - 1;
-            let py = bounds.y.get() + 2 + i as i32;
-            if (canvas_x == px || canvas_x == px - 1) && canvas_y == py {
+            let Ok(row_offset) = i32::try_from(i) else {
+                break;
+            };
+            let px = bounds
+                .x
+                .get()
+                .saturating_add(i32::from(bounds.width))
+                .saturating_sub(1);
+            let py = bounds.y.get().saturating_add(2).saturating_add(row_offset);
+            if (canvas_x == px || canvas_x == px.saturating_sub(1)) && canvas_y == py {
                 return HitTarget::Port(port.id);
             }
         }
@@ -612,10 +661,12 @@ impl NodeGraphState {
         {
             return Vec::new();
         }
-        let canvas = self
-            .renderer
-            .viewport
-            .screen_to_canvas(screen_x - area.x, screen_y - area.y);
+        debug_assert!(screen_x >= area.x);
+        debug_assert!(screen_y >= area.y);
+        let canvas = self.renderer.viewport.screen_to_canvas(
+            screen_x.saturating_sub(area.x),
+            screen_y.saturating_sub(area.y),
+        );
         let point = CanvasPoint::new(
             CanvasX::from_scaled(canvas.x),
             CanvasY::from_scaled(canvas.y),
@@ -632,6 +683,8 @@ impl NodeGraphState {
         point: CanvasPoint,
     ) -> Vec<GraphAction> {
         let generation = self.graph_generation;
+        debug_assert!(generation >= 1);
+        debug_assert_eq!(generation, self.graph_generation);
         match (self.interaction.session(), hit) {
             (NodeGraphSession::Wiring { .. }, HitTarget::Port(target)) => {
                 let source = match self.interaction.session() {
@@ -691,10 +744,12 @@ impl NodeGraphState {
         if screen_x < area.x || screen_y < area.y {
             return Vec::new();
         }
-        let canvas = self
-            .renderer
-            .viewport
-            .screen_to_canvas(screen_x - area.x, screen_y - area.y);
+        debug_assert!(screen_x >= area.x);
+        debug_assert!(screen_y >= area.y);
+        let canvas = self.renderer.viewport.screen_to_canvas(
+            screen_x.saturating_sub(area.x),
+            screen_y.saturating_sub(area.y),
+        );
         let point = CanvasPoint::new(
             CanvasX::from_scaled(canvas.x),
             CanvasY::from_scaled(canvas.y),
@@ -748,16 +803,18 @@ impl NodeGraphState {
         let max_x = start_x.max(end_x);
         let min_y = start_y.min(end_y);
         let max_y = start_y.max(end_y);
+        debug_assert!(min_x <= max_x);
+        debug_assert!(min_y <= max_y);
         let ids = all_node_bounds(&self.graph)
             .into_iter()
             .filter(|bounds| {
                 bounds.x < max_x
-                    && bounds.x.plus(bounds.width as i32) > min_x
+                    && bounds.x.plus(i32::from(bounds.width)) > min_x
                     && bounds.y < max_y
-                    && bounds.y.plus(bounds.height as i32) > min_y
+                    && bounds.y.plus(i32::from(bounds.height)) > min_y
             })
             .map(|bounds| bounds.node_id)
-            .take(crate::interaction::MAX_SELECTION_CANDIDATES + 1)
+            .take(crate::interaction::MAX_SELECTION_CANDIDATES.saturating_add(1))
             .collect();
         self.renderer.mode = InteractionMode::Normal;
         self.renderer.pointer_capture = false;
@@ -771,6 +828,8 @@ impl NodeGraphState {
     /// Normalizes one logical key into a generation-bound semantic message.
     pub fn handle_key(&mut self, key: &str, shift: bool) -> Vec<GraphAction> {
         let generation = self.graph_generation;
+        debug_assert!(generation >= 1);
+        debug_assert_eq!(generation, self.graph_generation);
         let message = match key {
             "Escape" | "Esc" => Some(NodeGraphMessage::Cancel),
             "Delete" | "Backspace" => Some(NodeGraphMessage::DeleteSelectedEdge {
@@ -828,10 +887,7 @@ impl NodeGraphState {
         let Some(message) = message else {
             return Vec::new();
         };
-        let wiring_source = match message {
-            NodeGraphMessage::StartWiring { source, .. } => Some(source),
-            _ => None,
-        };
+        let wiring_source = wiring_source_of(&message);
         let mut actions = self.dispatch(message);
         if let Some(source) = wiring_source
             && matches!(self.interaction.session(), NodeGraphSession::Wiring { .. })
@@ -839,6 +895,26 @@ impl NodeGraphState {
             actions.push(GraphAction::WiringStarted { source });
         }
         actions
+    }
+}
+
+fn wiring_source_of(message: &NodeGraphMessage) -> Option<PortId> {
+    match message {
+        NodeGraphMessage::StartWiring { source, .. } => Some(*source),
+        NodeGraphMessage::SelectNode { .. }
+        | NodeGraphMessage::SelectMany { .. }
+        | NodeGraphMessage::ClearSelection { .. }
+        | NodeGraphMessage::FocusNode { .. }
+        | NodeGraphMessage::SelectEdge { .. }
+        | NodeGraphMessage::FocusPort { .. }
+        | NodeGraphMessage::CommitWiring { .. }
+        | NodeGraphMessage::Cancel
+        | NodeGraphMessage::TraverseNext { .. }
+        | NodeGraphMessage::Activate { .. }
+        | NodeGraphMessage::DeleteSelectedEdge { .. }
+        | NodeGraphMessage::MoveSelected { .. }
+        | NodeGraphMessage::ReplaceGraph { .. }
+        | NodeGraphMessage::ProposalResult { .. } => None,
     }
 }
 
@@ -858,11 +934,9 @@ impl Default for NodeGraphWidget {
     fn default() -> Self {
         Self {
             type_color_fn: None,
-            node_style: Style::default().fg(Color::White),
-            selected_style: Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-            edge_style: Style::default().fg(Color::DarkGray),
+            node_style: Style::new().fg(Color::White),
+            selected_style: Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            edge_style: Style::new().fg(Color::DarkGray),
         }
     }
 }
@@ -884,6 +958,8 @@ impl StatefulWidget for NodeGraphWidget {
         if area.width == 0 || area.height == 0 {
             return;
         }
+        debug_assert!(area.width > 0);
+        debug_assert!(area.height > 0);
         // The host reports geometry through `set_viewport`; this pass only reads.
         let projection = project_nodegraph(&state.interaction);
 
@@ -901,11 +977,9 @@ impl StatefulWidget for NodeGraphWidget {
                     target: edge.target,
                 };
                 let style = if projection.selected_edge == Some(identity) {
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::BOLD)
+                    Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)
                 } else {
-                    Style::default().fg(color)
+                    Style::new().fg(color)
                 };
                 render_manhattan_edge(
                     buf,
@@ -936,9 +1010,7 @@ impl StatefulWidget for NodeGraphWidget {
                     tx: cursor.x.get(),
                     ty: cursor.y.get(),
                 },
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
+                Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
             );
         }
 
@@ -1010,9 +1082,10 @@ impl StatefulWidget for NodeGraphWidget {
 
 /// Write a char to a screen position if it's within the area.
 fn put_char(buf: &mut Buffer, area: Rect, sx: u16, sy: u16, ch: char, style: Style) {
-    let ax = area.x + sx;
-    let ay = area.y + sy;
-    if ax < area.x + area.width && ay < area.y + area.height {
+    if sx < area.width
+        && sy < area.height
+        && let (Some(ax), Some(ay)) = (area.x.checked_add(sx), area.y.checked_add(sy))
+    {
         buf[(ax, ay)].set_char(ch).set_style(style);
     }
 }
@@ -1039,12 +1112,22 @@ fn render_node(
 
     let w = bounds.width;
     let h = bounds.height;
+    if w < 2 || h < 2 {
+        return;
+    }
+    debug_assert!(w >= 2);
+    debug_assert!(h >= 2);
+    let max_x = w.saturating_sub(1);
+    let max_y = h.saturating_sub(1);
     let label_cells = cell_chars(&node.label);
 
     // Render each cell of the node box.
     for dy in 0..h {
         for dx in 0..w {
-            let canvas_pos = Position::new(bounds.x.get() + dx as i32, bounds.y.get() + dy as i32);
+            let canvas_pos = Position::new(
+                bounds.x.get() + i32::from(dx),
+                bounds.y.get() + i32::from(dy),
+            );
             let screen = viewport.canvas_to_screen(canvas_pos);
             let Some((sx, sy)) = screen else {
                 continue;
@@ -1056,21 +1139,21 @@ fn render_node(
                 // Top border.
                 Some(if dx == 0 {
                     '┌'
-                } else if dx == w - 1 {
+                } else if dx == max_x {
                     '┐'
                 } else {
                     '─'
                 })
-            } else if dy == h - 1 {
+            } else if dy == max_y {
                 // Bottom border.
                 Some(if dx == 0 {
                     '└'
-                } else if dx == w - 1 {
+                } else if dx == max_x {
                     '┘'
                 } else {
                     '─'
                 })
-            } else if dx == 0 || dx == w - 1 {
+            } else if dx == 0 || dx == max_x {
                 // Side borders.
                 Some('│')
             } else if dy == 1 {
@@ -1079,7 +1162,7 @@ fn render_node(
                 if dx < label_start {
                     Some(' ')
                 } else {
-                    match label_cells.get(usize::from(dx - label_start)) {
+                    match label_cells.get(usize::from(dx.saturating_sub(label_start))) {
                         Some(Some(ch)) => {
                             style = context.border_style.add_modifier(Modifier::BOLD);
                             Some(*ch)
@@ -1092,7 +1175,7 @@ fn render_node(
             } else {
                 // Port rows start right below the label row, matching `node_bounds`,
                 // `port_canvas_position` and `hit_test` (port `i` is on row `2 + i`).
-                let port_row = (dy as usize).saturating_sub(2);
+                let port_row = usize::from(dy).saturating_sub(2);
                 render_port_cell(node, port_row, dx, w, context.widget, &mut style)
             };
 
@@ -1112,13 +1195,15 @@ fn render_port_cell(
     widget: &NodeGraphWidget,
     style: &mut Style,
 ) -> Option<char> {
+    debug_assert!(w >= 3);
+    debug_assert!(dx < w);
     let in_port = node.input_ports.get(port_row);
     let out_port = node.output_ports.get(port_row);
 
     // Left port marker.
     if dx == 1 {
         if let Some(p) = in_port {
-            *style = Style::default().fg(widget.type_color(&p.type_tag));
+            *style = Style::new().fg(widget.type_color(&p.type_tag));
             return Some('●');
         }
         return Some(' ');
@@ -1130,14 +1215,18 @@ fn render_port_cell(
         let cells = cell_chars(&p.label);
         let label_end = label_start.saturating_add(text_width(&p.label));
         if dx >= label_start && dx < label_end {
-            return cells.get(usize::from(dx - label_start)).copied().flatten();
+            return cells
+                .get(usize::from(dx.saturating_sub(label_start)))
+                .copied()
+                .flatten();
         }
     }
 
     // Right port marker.
-    if dx == w - 2 {
+    let right_marker_x = w.saturating_sub(2);
+    if dx == right_marker_x {
         if let Some(p) = out_port {
-            *style = Style::default().fg(widget.type_color(&p.type_tag));
+            *style = Style::new().fg(widget.type_color(&p.type_tag));
             return Some('●');
         }
         return Some(' ');
@@ -1147,10 +1236,13 @@ fn render_port_cell(
     if let Some(p) = out_port {
         let cells = cell_chars(&p.label);
         let label_len = text_width(&p.label);
-        let label_start = (w - 3).saturating_sub(label_len);
-        let label_end = w - 3;
+        let label_end = w.saturating_sub(3);
+        let label_start = label_end.saturating_sub(label_len);
         if dx >= label_start && dx < label_end {
-            return cells.get(usize::from(dx - label_start)).copied().flatten();
+            return cells
+                .get(usize::from(dx.saturating_sub(label_start)))
+                .copied()
+                .flatten();
         }
     }
 
@@ -1173,6 +1265,7 @@ fn render_manhattan_edge(
     coords: EdgeCoords,
     style: Style,
 ) {
+    debug_assert!(area.width > 0);
     let mid_x = (coords.sx + coords.tx) / 2;
 
     // Horizontal from source to mid.
@@ -1193,6 +1286,7 @@ fn render_manhattan_edge(
     } else {
         (coords.ty, coords.sy)
     };
+    debug_assert!(vy_start <= vy_end);
     for y in vy_start..=vy_end {
         if let Some((scr_x, scr_y)) = viewport.canvas_to_screen(Position::new(mid_x, y)) {
             put_char(buf, area, scr_x, scr_y, '│', style);
@@ -1239,8 +1333,10 @@ fn render_box_select(
     let max_x = x1.max(x2);
     let min_y = y1.min(y2);
     let max_y = y1.max(y2);
+    debug_assert!(min_x <= max_x);
+    debug_assert!(min_y <= max_y);
 
-    let style = Style::default().fg(Color::Blue).add_modifier(Modifier::DIM);
+    let style = Style::new().fg(Color::Blue).add_modifier(Modifier::DIM);
 
     // Top and bottom edges.
     for x in min_x..=max_x {
@@ -1734,6 +1830,21 @@ mod tests {
             actions
                 .iter()
                 .any(|a| matches!(a, GraphAction::EdgeDeleted { .. }))
+        );
+    }
+
+    #[test]
+    fn new_with_oversized_graph_fails_closed_without_panicking() {
+        let mut graph = Graph::new();
+        for idx in 0..=crate::interaction::MAX_INTERACTION_NODES {
+            graph.add_node(format!("N{idx}"), &[], &[]);
+        }
+        let state = NodeGraphState::new(graph, 80, 24);
+        assert_eq!(state.graph_generation(), 1);
+        assert_eq!(state.renderer.diagnostics.len(), 1);
+        assert_eq!(
+            state.renderer.diagnostics[0].code,
+            crate::interaction::NodeGraphDiagnosticCode::SnapshotTooLarge
         );
     }
 }

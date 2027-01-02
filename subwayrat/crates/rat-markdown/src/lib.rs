@@ -83,9 +83,9 @@ impl MarkdownStyle {
     pub fn from_base(base: Style) -> Self {
         Self {
             base,
-            code_block: Style::default().fg(Color::Rgb(180, 220, 140)),
-            code_fence: Style::default().fg(Color::Rgb(100, 100, 100)),
-            inline_code: Style::default()
+            code_block: Style::new().fg(Color::Rgb(180, 220, 140)),
+            code_fence: Style::new().fg(Color::Rgb(100, 100, 100)),
+            inline_code: Style::new()
                 .fg(Color::Rgb(230, 190, 80))
                 .bg(Color::Rgb(45, 45, 45)),
             bold: base.add_modifier(Modifier::BOLD),
@@ -93,11 +93,11 @@ impl MarkdownStyle {
             bold_italic: base.add_modifier(Modifier::BOLD | Modifier::ITALIC),
             heading: base.add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
             subheading: base.add_modifier(Modifier::BOLD),
-            list_marker: Style::default().fg(Color::Rgb(100, 100, 100)),
-            blockquote: Style::default()
+            list_marker: Style::new().fg(Color::Rgb(100, 100, 100)),
+            blockquote: Style::new()
                 .fg(Color::Rgb(160, 160, 160))
                 .add_modifier(Modifier::ITALIC),
-            hrule: Style::default().fg(Color::Rgb(80, 80, 80)),
+            hrule: Style::new().fg(Color::Rgb(80, 80, 80)),
         }
     }
 }
@@ -128,11 +128,13 @@ fn try_render_code_fence(
     style: &MarkdownStyle,
 ) -> Option<Line<'static>> {
     let indent = leading_spaces(line);
+    debug_assert!(indent <= line.len());
     let after_indent = &line[indent..];
     let run = after_indent.chars().take_while(|&c| c == '`').count();
     if run < 3 {
         return None;
     }
+    debug_assert!(run <= after_indent.len());
     let rest = &after_indent[run..];
 
     match fence {
@@ -252,15 +254,15 @@ const CODE_TAB_WIDTH: usize = 4;
 /// characters when it paints, so a literal tab would take its indentation with it (Go, Makefiles).
 fn expand_tabs(line: &str) -> String {
     let mut expanded = String::with_capacity(line.len());
-    let mut column = 0;
+    let mut column: usize = 0;
     for ch in line.chars() {
         if ch == '\t' {
-            let spaces = CODE_TAB_WIDTH - column % CODE_TAB_WIDTH;
+            let spaces = CODE_TAB_WIDTH.saturating_sub(column % CODE_TAB_WIDTH);
             expanded.extend(std::iter::repeat_n(' ', spaces));
-            column += spaces;
+            column = column.saturating_add(spaces);
         } else {
             expanded.push(ch);
-            column += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+            column = column.saturating_add(unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0));
         }
     }
     expanded
@@ -274,6 +276,8 @@ fn render_code_block_line(
     highlighter: &dyn SyntaxHighlighter,
 ) -> Line<'static> {
     let expanded = expand_tabs(raw_line);
+    debug_assert!(!expanded.contains('\t'));
+    debug_assert!(expanded.len() >= raw_line.len());
     let line = expanded.as_str();
     if !code_lang.is_empty() {
         // Syntax-highlighted code line
@@ -283,8 +287,8 @@ fn render_code_block_line(
             .into_iter()
             .map(|s| {
                 let style = match s.fg {
-                    Some((r, g, b)) => Style::default().fg(Color::Rgb(r, g, b)),
-                    None => Style::default(),
+                    Some((r, g, b)) => Style::new().fg(Color::Rgb(r, g, b)),
+                    None => Style::new(),
                 };
                 Span::styled(s.text, style)
             })
@@ -357,10 +361,13 @@ fn try_render_blockquote(line: &str, style: &MarkdownStyle) -> Option<Line<'stat
 
 /// Try to render a list item (unordered: `- ` or `* `, ordered: `1. `).
 fn try_render_list_item(line: &str, style: &MarkdownStyle) -> Option<Line<'static>> {
+    let indent = leading_spaces(line);
+    debug_assert!(indent <= line.len());
+
     // Try unordered list first
     if let Some(content) = strip_list_bullet(line) {
-        let indent = leading_spaces(line);
-        let indent_str: String = " ".repeat(indent);
+        let indent_str = " ".repeat(indent);
+        debug_assert_eq!(indent_str.len(), indent);
         let mut spans = vec![Span::raw(indent_str), Span::styled("• ", style.list_marker)];
         spans.extend(render_inline_spans(content, style));
         return Some(Line::from(spans));
@@ -368,8 +375,8 @@ fn try_render_list_item(line: &str, style: &MarkdownStyle) -> Option<Line<'stati
 
     // Try ordered list
     if let Some((num, content)) = strip_ordered_list(line) {
-        let indent = leading_spaces(line);
-        let indent_str: String = " ".repeat(indent);
+        let indent_str = " ".repeat(indent);
+        debug_assert_eq!(indent_str.len(), indent);
         let mut spans = vec![
             Span::raw(indent_str),
             Span::styled(format!("{}. ", num), style.list_marker),
@@ -400,17 +407,22 @@ fn render_markdown_with_sink(
     highlighter: &dyn SyntaxHighlighter,
     sink: &mut impl FenceSink,
 ) -> Vec<Line<'static>> {
-    let mut lines: Vec<Line<'static>> = Vec::new();
+    let mut lines: Vec<Line<'static>> = Vec::with_capacity(text.lines().count());
     let mut fence: Option<OpenFence> = None;
     let mut intercepted: Option<InterceptedFence> = None;
 
     for raw_line in text.lines() {
         // ── Intercepted fenced block ─────────────────
         if let Some(mut block) = intercepted.take() {
+            debug_assert!(fence.is_some());
+            debug_assert!(block.run >= 3);
             if is_closing_fence(raw_line, block.run) {
                 let rendered = sink.render(block.start_line, &block.language, &block.source, style);
                 match rendered {
-                    Some(rendered) => lines.extend(rendered),
+                    Some(rendered) => {
+                        lines.reserve(rendered.len());
+                        lines.extend(rendered);
+                    }
                     None => push_fence_source(
                         &mut lines,
                         &block.language,
@@ -491,9 +503,13 @@ fn render_markdown_with_sink(
     }
 
     if let Some(block) = intercepted {
+        debug_assert!(block.start_line <= lines.len());
         let rendered = sink.render(block.start_line, &block.language, &block.source, style);
         match rendered {
-            Some(rendered) => lines.extend(rendered),
+            Some(rendered) => {
+                lines.reserve(rendered.len());
+                lines.extend(rendered);
+            }
             None => push_fence_source(
                 &mut lines,
                 &block.language,
@@ -510,7 +526,7 @@ fn render_markdown_with_sink(
 
 /// Count leading space characters.
 fn leading_spaces(s: &str) -> usize {
-    s.len() - s.trim_start_matches(' ').len()
+    s.len().saturating_sub(s.trim_start_matches(' ').len())
 }
 
 /// Strip an unordered list bullet (`- ` or `* `) allowing leading whitespace.
@@ -531,7 +547,7 @@ fn strip_ordered_list(line: &str) -> Option<(&str, &str)> {
     let dot_pos = trimmed.find(". ")?;
     let num_part = &trimmed[..dot_pos];
     if num_part.chars().all(|c| c.is_ascii_digit()) && !num_part.is_empty() {
-        Some((num_part, &trimmed[dot_pos + 2..]))
+        Some((num_part, &trimmed[dot_pos.saturating_add(2)..]))
     } else {
         None
     }
@@ -552,34 +568,42 @@ fn render_inline_spans(text: &str, style: &MarkdownStyle) -> Vec<Span<'static>> 
     while i < len {
         // Try inline code first
         if let Some(new_i) = try_render_inline_code(&chars, i, &mut buf, &mut spans, style) {
+            debug_assert!(new_i > i);
+            debug_assert!(new_i <= len);
             i = new_i;
             continue;
         }
 
         // Try emphasis/formatting (strikethrough, bold, italic)
         if let Some(new_i) = try_render_emphasis(&chars, i, &mut buf, &mut spans, style) {
+            debug_assert!(new_i > i);
+            debug_assert!(new_i <= len);
             i = new_i;
             continue;
         }
 
         // Try links
         if let Some(new_i) = try_render_link(&chars, i, &mut buf, &mut spans, style) {
+            debug_assert!(new_i > i);
+            debug_assert!(new_i <= len);
             i = new_i;
             continue;
         }
 
         // Regular character
         buf.push(chars[i]);
-        i += 1;
+        i = i.saturating_add(1);
     }
 
     // Flush remaining text
     flush_buf(&mut buf, &mut spans, style.base);
+    debug_assert!(buf.is_empty());
 
     // If empty input, return at least one empty span so the line exists
     if spans.is_empty() {
         spans.push(Span::raw(String::new()));
     }
+    debug_assert!(!spans.is_empty());
 
     spans
 }
@@ -600,14 +624,11 @@ fn find_closing(chars: &[char], from: usize, delim: &[char]) -> Option<usize> {
     if dlen == 0 {
         return None;
     }
-    let mut j = from;
-    while j + dlen <= chars.len() {
-        if chars[j..j + dlen] == *delim {
-            return Some(j);
-        }
-        j += 1;
-    }
-    None
+    let slice = chars.get(from..)?;
+    slice
+        .windows(dlen)
+        .position(|window| window == delim)
+        .map(|offset| from.saturating_add(offset))
 }
 
 /// Try to render inline code (`code`).
@@ -624,17 +645,30 @@ fn try_render_inline_code(
     }
 
     flush_buf(buf, spans, style.base);
-    let mut pos = i + 1;
+    let mut pos = i.saturating_add(1);
     let start = pos;
     while pos < chars.len() && chars[pos] != '`' {
-        pos += 1;
+        pos = pos.saturating_add(1);
     }
     let code: String = chars[start..pos].iter().collect();
     spans.push(Span::styled(format!(" {} ", code), style.inline_code));
     if pos < chars.len() {
-        pos += 1; // Skip closing backtick
+        pos = pos.saturating_add(1); // Skip closing backtick
     }
     Some(pos)
+}
+
+/// Match a paired delimiter at `i` and return `(inner_text, next_index)` if closed.
+fn match_delimited_span(chars: &[char], i: usize, delim: &[char]) -> Option<(String, usize)> {
+    let rest = chars.get(i..)?;
+    if !rest.starts_with(delim) {
+        return None;
+    }
+    let content_start = i.checked_add(delim.len())?;
+    let close = find_closing(chars, content_start, delim)?;
+    let inner: String = chars[content_start..close].iter().collect();
+    let next_index = close.checked_add(delim.len())?;
+    Some((inner, next_index))
 }
 
 /// Try to render emphasis markers (strikethrough, bold-italic, bold, italic).
@@ -646,92 +680,52 @@ fn try_render_emphasis(
     spans: &mut Vec<Span<'static>>,
     style: &MarkdownStyle,
 ) -> Option<usize> {
-    let len = chars.len();
+    debug_assert!(i < chars.len());
+    let next_index = i.saturating_add(1);
 
-    // ── Strikethrough (~~text~~) ─────────────────
-    if i + 1 < len
-        && chars[i] == '~'
-        && chars[i + 1] == '~'
-        && let Some(close) = find_closing(chars, i + 2, &['~', '~'])
-    {
-        flush_buf(buf, spans, style.base);
-        let inner: String = chars[i + 2..close].iter().collect();
-        spans.push(Span::styled(
-            inner,
-            style.base.add_modifier(Modifier::CROSSED_OUT),
-        ));
-        return Some(close + 2);
-    }
-
-    // ── Bold-italic (***text*** or ___text___) ───
-    if i + 2 < len
-        && chars[i] == '*'
-        && chars[i + 1] == '*'
-        && chars[i + 2] == '*'
-        && let Some(close) = find_closing(chars, i + 3, &['*', '*', '*'])
-    {
-        flush_buf(buf, spans, style.base);
-        let inner: String = chars[i + 3..close].iter().collect();
-        spans.push(Span::styled(inner, style.bold_italic));
-        return Some(close + 3);
-    }
-    if i + 2 < len
-        && chars[i] == '_'
-        && chars[i + 1] == '_'
-        && chars[i + 2] == '_'
-        && let Some(close) = find_closing(chars, i + 3, &['_', '_', '_'])
-    {
-        flush_buf(buf, spans, style.base);
-        let inner: String = chars[i + 3..close].iter().collect();
-        spans.push(Span::styled(inner, style.bold_italic));
-        return Some(close + 3);
-    }
-
-    // ── Bold (**text** or __text__) ──────────────
-    if i + 1 < len
-        && chars[i] == '*'
-        && chars[i + 1] == '*'
-        && let Some(close) = find_closing(chars, i + 2, &['*', '*'])
-    {
-        flush_buf(buf, spans, style.base);
-        let inner: String = chars[i + 2..close].iter().collect();
-        spans.push(Span::styled(inner, style.bold));
-        return Some(close + 2);
-    }
-    if i + 1 < len
-        && chars[i] == '_'
-        && chars[i + 1] == '_'
-        && let Some(close) = find_closing(chars, i + 2, &['_', '_'])
-    {
-        flush_buf(buf, spans, style.base);
-        let inner: String = chars[i + 2..close].iter().collect();
-        spans.push(Span::styled(inner, style.bold));
-        return Some(close + 2);
+    let multi_delims: &[(&[char], Style)] = &[
+        (&['~', '~'], style.base.add_modifier(Modifier::CROSSED_OUT)),
+        (&['*', '*', '*'], style.bold_italic),
+        (&['_', '_', '_'], style.bold_italic),
+        (&['*', '*'], style.bold),
+        (&['_', '_'], style.bold),
+    ];
+    for &(delim, em_style) in multi_delims {
+        if let Some((inner, end)) = match_delimited_span(chars, i, delim) {
+            flush_buf(buf, spans, style.base);
+            spans.push(Span::styled(inner, em_style));
+            debug_assert!(end > i);
+            return Some(end);
+        }
     }
 
     // ── Italic (*text* or _text_) ────────────────
     if chars[i] == '*'
-        && (i + 1 >= len || chars[i + 1] != '*')
-        && let Some(close) = find_closing(chars, i + 1, &['*'])
+        && chars.get(next_index) != Some(&'*')
+        && let Some(close) = find_closing(chars, next_index, &['*'])
     {
         flush_buf(buf, spans, style.base);
-        let inner: String = chars[i + 1..close].iter().collect();
+        let inner: String = chars[next_index..close].iter().collect();
         spans.push(Span::styled(inner, style.italic));
-        return Some(close + 1);
+        return Some(close.saturating_add(1));
     }
     if chars[i] == '_'
-        && (i + 1 >= len || chars[i + 1] != '_')
-        && let Some(close) = find_closing(chars, i + 1, &['_'])
+        && chars.get(next_index) != Some(&'_')
+        && let Some(close) = find_closing(chars, next_index, &['_'])
     {
         // Only treat as italic if the underscore is at a word boundary
         // (not in the middle of a_word_like_this)
-        let at_start = i == 0 || !chars[i - 1].is_alphanumeric();
-        let at_end = close + 1 >= len || !chars[close + 1].is_alphanumeric();
-        if at_start && at_end {
+        let is_at_start = i == 0 || !chars[i.saturating_sub(1)].is_alphanumeric();
+        let is_at_end = chars
+            .get(close.saturating_add(1))
+            .is_none_or(|ch| !ch.is_alphanumeric());
+        if is_at_start && is_at_end {
             flush_buf(buf, spans, style.base);
-            let inner: String = chars[i + 1..close].iter().collect();
+            let inner: String = chars[next_index..close].iter().collect();
             spans.push(Span::styled(inner, style.italic));
-            return Some(close + 1);
+            let end = close.saturating_add(1);
+            debug_assert!(end <= chars.len());
+            return Some(end);
         }
     }
 
@@ -747,22 +741,24 @@ fn try_render_link(
     spans: &mut Vec<Span<'static>>,
     style: &MarkdownStyle,
 ) -> Option<usize> {
+    debug_assert!(i < chars.len());
     if chars[i] != '[' {
         return None;
     }
 
     let len = chars.len();
-    let bracket_start = i + 1;
+    let bracket_start = i.saturating_add(1);
     let mut j = bracket_start;
     while j < len && chars[j] != ']' {
-        j += 1;
+        j = j.saturating_add(1);
     }
-    if j + 1 < len && chars[j] == ']' && chars[j + 1] == '(' {
+    let open_paren = j.saturating_add(1);
+    if open_paren < len && chars[j] == ']' && chars[open_paren] == '(' {
         let link_text: String = chars[bracket_start..j].iter().collect();
-        let paren_start = j + 2;
+        let paren_start = j.saturating_add(2);
         let mut k = paren_start;
         while k < len && chars[k] != ')' {
-            k += 1;
+            k = k.saturating_add(1);
         }
         if k < len {
             flush_buf(buf, spans, style.base);
@@ -770,7 +766,9 @@ fn try_render_link(
                 link_text,
                 style.base.add_modifier(Modifier::UNDERLINED),
             ));
-            return Some(k + 1);
+            let end = k.saturating_add(1);
+            debug_assert!(end <= len);
+            return Some(end);
         }
     }
 
@@ -1034,5 +1032,18 @@ mod tests {
     fn empty_input() {
         let lines = plain_lines("");
         assert!(lines.is_empty());
+    }
+
+    #[test]
+    fn inline_boundary_trailing_markers_and_wide_tabs() {
+        assert_eq!(inline_texts("end*"), vec!["end*"]);
+        assert_eq!(inline_texts("end_"), vec!["end_"]);
+        assert_eq!(inline_texts("end["), vec!["end["]);
+        assert_eq!(inline_texts("end~~"), vec!["end~~"]);
+        assert_eq!(inline_texts("end***"), vec!["end***"]);
+        assert_eq!(inline_texts("[label](unclosed"), vec!["[label](unclosed"]);
+        assert_eq!(inline_texts("`unclosed"), vec![" unclosed "]);
+        // Wide CJK char occupies 2 columns, so a following tab advances 2 spaces to column 4.
+        assert_eq!(expand_tabs("中\tx"), "中  x");
     }
 }

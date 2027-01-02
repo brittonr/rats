@@ -178,3 +178,27 @@ fn guard_attempts_restoration_during_unwind() {
     assert!(steps.borrow().contains(&Step::LeaveAlternate));
     assert!(steps.borrow().contains(&Step::DisableRaw));
 }
+
+#[test]
+fn lifo_stack_unwinds_in_exact_reverse_acquisition_order_and_dedups_acquires() {
+    let (ops, steps) = Recorder::new(None);
+    {
+        let mut guard = LifecycleGuard::new(ops);
+        guard.acquire_hidden_cursor().expect("hide cursor");
+        guard.acquire_raw_mode().expect("raw mode");
+        guard.acquire_hidden_cursor().expect("idempotent re-acquire");
+        guard.acquire_mouse_capture().expect("mouse capture");
+    }
+
+    assert_eq!(
+        *steps.borrow(),
+        vec![
+            Step::HideCursor,
+            Step::EnableRaw,
+            Step::EnableMouse,
+            Step::DisableMouse,
+            Step::DisableRaw,
+            Step::ShowCursor,
+        ]
+    );
+}

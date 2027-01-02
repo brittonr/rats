@@ -346,7 +346,8 @@ impl Graph {
         outputs: &[PortSpec],
     ) -> NodeId {
         let node_id = NodeId(self.next_node_id);
-        self.next_node_id += 1;
+        debug_assert!(!self.nodes.contains_key(&node_id));
+        self.next_node_id = self.next_node_id.saturating_add(1);
 
         let input_ports: Vec<Port> = inputs
             .iter()
@@ -357,7 +358,7 @@ impl Graph {
                     type_tag: spec.type_tag.clone(),
                     direction: PortDirection::Input,
                 };
-                self.next_port_id += 1;
+                self.next_port_id = self.next_port_id.saturating_add(1);
                 port
             })
             .collect();
@@ -371,7 +372,7 @@ impl Graph {
                     type_tag: spec.type_tag.clone(),
                     direction: PortDirection::Output,
                 };
-                self.next_port_id += 1;
+                self.next_port_id = self.next_port_id.saturating_add(1);
                 port
             })
             .collect();
@@ -391,6 +392,7 @@ impl Graph {
         };
 
         self.nodes.insert(node_id, node);
+        debug_assert!(self.nodes.contains_key(&node_id));
         node_id
     }
 
@@ -440,6 +442,7 @@ impl Graph {
             }
         };
         let plan = plan_port_reconciliation(&existing, requested, direction, self.next_port_id)?;
+        debug_assert!(plan.next_port_id >= self.next_port_id);
 
         let Some(node) = self.nodes.get_mut(&id) else {
             return Err(GraphError::NodeNotFound(id));
@@ -484,6 +487,8 @@ impl Graph {
         {
             return Err(GraphError::WrongDirection);
         }
+        debug_assert_eq!(source_port.direction, PortDirection::Output);
+        debug_assert_eq!(target_port.direction, PortDirection::Input);
         let source_node = self.port_owner[&source];
         let target_node = self.port_owner[&target];
         if source_node == target_node {
@@ -534,9 +539,12 @@ impl Graph {
     ///
     /// Checks whether `to_node` can already reach `from_node` via existing edges.
     fn would_cycle(&self, from_node: NodeId, to_node: NodeId) -> bool {
+        debug_assert!(self.nodes.contains_key(&from_node));
+        debug_assert!(self.nodes.contains_key(&to_node));
         // DFS from `from_node` following outgoing edges; if we reach `to_node`, it's a cycle.
-        let mut visited = Vec::new();
-        let mut stack = vec![from_node];
+        let mut visited = Vec::with_capacity(self.nodes.len());
+        let mut stack = Vec::with_capacity(self.nodes.len().max(1));
+        stack.push(from_node);
 
         while let Some(current) = stack.pop() {
             if current == to_node {
@@ -553,6 +561,7 @@ impl Graph {
                 for edge in &self.edges {
                     if out_port_ids.contains(&edge.source)
                         && let Some(&neighbor) = self.port_owner.get(&edge.target)
+                        && !visited.contains(&neighbor)
                     {
                         stack.push(neighbor);
                     }
@@ -649,8 +658,8 @@ impl Graph {
             .max()
             .unwrap_or(0);
 
-        self.next_node_id = max_node + 1;
-        self.next_port_id = max_port + 1;
+        self.next_node_id = max_node.saturating_add(1);
+        self.next_port_id = max_port.saturating_add(1);
 
         // Rebuild port_owner map.
         self.port_owner.clear();

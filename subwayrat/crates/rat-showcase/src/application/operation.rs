@@ -1,9 +1,11 @@
 //! Stable ownership records for bounded shell effects and subscriptions.
 
 pub(crate) use ratcore::task_slots::{
-    Completion, FailureCode, MAX_ACTIVE_WORK, MAX_WORK_ID_BYTES, RegistryError, StartOutcome,
-    TaskGeneration, WorkClass, WorkId, WorkIdError, WorkOutcome, WorkRegistry, WorkRequest,
-    WorkTicket,
+    Completion, FailureCode, WorkClass, WorkId, WorkOutcome, WorkRegistry, WorkRequest, WorkTicket,
+};
+#[cfg(test)]
+pub(crate) use ratcore::task_slots::{
+    MAX_ACTIVE_WORK, MAX_WORK_ID_BYTES, RegistryError, WorkIdError,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

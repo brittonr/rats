@@ -235,7 +235,7 @@ impl TypstPreviewPanel {
             buffer.set_stringn(
                 area.x,
                 row,
-                &format!("typst error: {error}"),
+                format!("typst error: {error}"),
                 usize::from(area.width),
                 Style::default().add_modifier(Modifier::DIM),
             );

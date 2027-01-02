@@ -79,8 +79,9 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
         node_ids
             .iter()
             .filter(|&&id| {
-                let n = graph.node(id).unwrap();
-                (n.x, n.y) != UNPOSITIONED
+                graph
+                    .node(id)
+                    .is_some_and(|node| (node.x, node.y) != UNPOSITIONED)
             })
             .copied()
             .collect()
@@ -89,8 +90,8 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
     };
 
     // Build adjacency: node → set of successor nodes.
-    let mut successors: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
-    let mut in_degree: HashMap<NodeId, usize> = HashMap::new();
+    let mut successors: HashMap<NodeId, Vec<NodeId>> = HashMap::with_capacity(node_ids.len());
+    let mut in_degree: HashMap<NodeId, usize> = HashMap::with_capacity(node_ids.len());
 
     for &id in &node_ids {
         successors.entry(id).or_default();
@@ -102,18 +103,20 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
         let tgt_node = graph.port_owner(edge.target);
         if let (Some(s), Some(t)) = (src_node, tgt_node) {
             successors.entry(s).or_default().push(t);
-            *in_degree.entry(t).or_insert(0) += 1;
+            let degree = in_degree.entry(t).or_insert(0);
+            *degree = degree.saturating_add(1);
         }
     }
 
     // -- rank assignment via topological BFS (Kahn's algorithm) -------------
 
     let ranks = assign_ranks(&node_ids, &successors, &mut in_degree);
+    debug_assert_eq!(ranks.len(), node_ids.len());
 
     // -- order within ranks (barycenter heuristic) --------------------------
 
     let max_rank = ranks.values().copied().max().unwrap_or(0);
-    let mut rank_buckets: Vec<Vec<NodeId>> = vec![Vec::new(); max_rank + 1];
+    let mut rank_buckets: Vec<Vec<NodeId>> = vec![Vec::new(); max_rank.saturating_add(1)];
     // Fill in node-id order: hash-map order is random per call and would make
     // the stable barycenter sort below (and so every position) vary per run.
     for &id in &node_ids {
@@ -123,7 +126,7 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
     // Sort nodes within each rank by the average position of their predecessors.
     // This is a single-pass barycenter — good enough for most graphs.
     for rank_idx in 1..=max_rank {
-        let prev_order: HashMap<NodeId, usize> = rank_buckets[rank_idx - 1]
+        let prev_order: HashMap<NodeId, usize> = rank_buckets[rank_idx.saturating_sub(1)]
             .iter()
             .enumerate()
             .map(|(i, &id)| (id, i))
@@ -133,7 +136,8 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
             .iter()
             .map(|&id| {
                 // Find predecessors in the previous rank.
-                let mut pred_positions = Vec::new();
+                let mut pred_sum = 0.0_f64;
+                let mut pred_count: usize = 0;
                 for edge in graph.edges() {
                     let tgt_node = graph.port_owner(edge.target);
                     let src_node = graph.port_owner(edge.source);
@@ -141,13 +145,14 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
                         && let Some(sn) = src_node
                         && let Some(&pos) = prev_order.get(&sn)
                     {
-                        pred_positions.push(pos as f64);
+                        pred_sum += pos as f64;
+                        pred_count = pred_count.saturating_add(1);
                     }
                 }
-                let avg = if pred_positions.is_empty() {
+                let avg = if pred_count == 0 {
                     0.0
                 } else {
-                    pred_positions.iter().sum::<f64>() / pred_positions.len() as f64
+                    pred_sum / pred_count as f64
                 };
                 (id, avg)
             })
@@ -160,13 +165,21 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
     // -- position assignment ------------------------------------------------
 
     let rank_step = match config.direction {
-        LayoutDirection::LeftToRight => (config.node_width + config.h_spacing) as i32,
-        LayoutDirection::TopToBottom => (config.node_height + config.v_spacing) as i32,
+        LayoutDirection::LeftToRight => {
+            i32::from(config.node_width).saturating_add(i32::from(config.h_spacing))
+        }
+        LayoutDirection::TopToBottom => {
+            i32::from(config.node_height).saturating_add(i32::from(config.v_spacing))
+        }
     };
 
     let cross_step = match config.direction {
-        LayoutDirection::LeftToRight => (config.node_height + config.v_spacing) as i32,
-        LayoutDirection::TopToBottom => (config.node_width + config.h_spacing) as i32,
+        LayoutDirection::LeftToRight => {
+            i32::from(config.node_height).saturating_add(i32::from(config.v_spacing))
+        }
+        LayoutDirection::TopToBottom => {
+            i32::from(config.node_width).saturating_add(i32::from(config.h_spacing))
+        }
     };
 
     // Track where disconnected subgraphs start to avoid overlap.
@@ -174,6 +187,10 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
 
     // Find connected components and lay them out separately.
     let components = find_components(&node_ids, &successors, graph);
+    debug_assert_eq!(
+        components.iter().map(Vec::len).sum::<usize>(),
+        node_ids.len()
+    );
 
     for component in &components {
         let members: HashSet<NodeId> = component.iter().copied().collect();
@@ -194,14 +211,23 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
                 .position(|&id| id == node_id)
                 .unwrap_or(0);
 
+            let (Ok(rank_i32), Ok(order_i32)) = (i32::try_from(rank), i32::try_from(order_in_rank))
+            else {
+                continue;
+            };
+
             let (x, y) = match config.direction {
                 LayoutDirection::LeftToRight => (
-                    rank as i32 * rank_step,
-                    order_in_rank as i32 * cross_step + component_offset,
+                    rank_i32.saturating_mul(rank_step),
+                    order_i32
+                        .saturating_mul(cross_step)
+                        .saturating_add(component_offset),
                 ),
                 LayoutDirection::TopToBottom => (
-                    order_in_rank as i32 * cross_step + component_offset,
-                    rank as i32 * rank_step,
+                    order_i32
+                        .saturating_mul(cross_step)
+                        .saturating_add(component_offset),
+                    rank_i32.saturating_mul(rank_step),
                 ),
             };
 
@@ -220,8 +246,8 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
             }
 
             let cross_pos = match config.direction {
-                LayoutDirection::LeftToRight => y + config.node_height as i32,
-                LayoutDirection::TopToBottom => x + config.node_width as i32,
+                LayoutDirection::LeftToRight => y.saturating_add(i32::from(config.node_height)),
+                LayoutDirection::TopToBottom => x.saturating_add(i32::from(config.node_width)),
             };
             if cross_pos > max_cross {
                 max_cross = cross_pos;
@@ -229,7 +255,7 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
         }
 
         // Offset next component past this one.
-        component_offset = max_cross + cross_step;
+        component_offset = max_cross.saturating_add(cross_step);
     }
 
     // Snap pinned nodes if grid is enabled (partial mode still snaps on request).
@@ -255,9 +281,10 @@ fn assign_ranks(
     successors: &HashMap<NodeId, Vec<NodeId>>,
     in_degree: &mut HashMap<NodeId, usize>,
 ) -> HashMap<NodeId, usize> {
-    let mut ranks: HashMap<NodeId, usize> = HashMap::new();
-    let mut placed: HashSet<NodeId> = HashSet::new();
-    let mut queue: VecDeque<NodeId> = VecDeque::new();
+    debug_assert!(!node_ids.is_empty());
+    let mut ranks: HashMap<NodeId, usize> = HashMap::with_capacity(node_ids.len());
+    let mut placed: HashSet<NodeId> = HashSet::with_capacity(node_ids.len());
+    let mut queue: VecDeque<NodeId> = VecDeque::with_capacity(node_ids.len());
 
     for &id in node_ids {
         if in_degree.get(&id).copied().unwrap_or(0) == 0 {
@@ -275,7 +302,7 @@ fn assign_ranks(
                     continue;
                 }
                 let rank = ranks.entry(s).or_insert(0);
-                *rank = (*rank).max(current_rank + 1);
+                *rank = (*rank).max(current_rank.saturating_add(1));
                 let degree = in_degree.entry(s).or_insert(0);
                 *degree = degree.saturating_sub(1);
                 if *degree == 0 {
@@ -293,6 +320,7 @@ fn assign_ranks(
         queue.push_back(seed);
     }
 
+    debug_assert_eq!(ranks.len(), node_ids.len());
     ranks
 }
 
@@ -303,7 +331,7 @@ fn find_components(
     _graph: &Graph,
 ) -> Vec<Vec<NodeId>> {
     // Build undirected adjacency.
-    let mut adj: HashMap<NodeId, HashSet<NodeId>> = HashMap::new();
+    let mut adj: HashMap<NodeId, HashSet<NodeId>> = HashMap::with_capacity(node_ids.len());
     for &id in node_ids {
         adj.entry(id).or_default();
     }
@@ -314,15 +342,17 @@ fn find_components(
         }
     }
 
-    let mut visited: HashSet<NodeId> = HashSet::new();
-    let mut components = Vec::new();
+    let mut visited: HashSet<NodeId> = HashSet::with_capacity(node_ids.len());
+    let mut components = Vec::with_capacity(node_ids.len());
 
     for &id in node_ids {
         if visited.contains(&id) {
             continue;
         }
-        let mut component = Vec::new();
-        let mut stack = vec![id];
+        let remaining = node_ids.len().saturating_sub(visited.len()).max(1);
+        let mut component = Vec::with_capacity(remaining);
+        let mut stack = Vec::with_capacity(remaining);
+        stack.push(id);
         while let Some(current) = stack.pop() {
             if !visited.insert(current) {
                 continue;
@@ -339,6 +369,11 @@ fn find_components(
         components.push(component);
     }
 
+    debug_assert_eq!(visited.len(), node_ids.len());
+    debug_assert_eq!(
+        components.iter().map(Vec::len).sum::<usize>(),
+        node_ids.len()
+    );
     components
 }
 
@@ -592,5 +627,23 @@ mod tests {
         // (5 + 7 = 12 rows) after the previous one, in node-id order.
         let rows: Vec<i32> = [a, b, c].iter().map(|&id| g.node(id).unwrap().y).collect();
         assert_eq!(rows, vec![0, 12, 24]);
+    }
+
+    #[test]
+    fn auto_layout_large_u16_spacing_does_not_overflow() {
+        let (mut g, a, b, _c) = build_linear_graph();
+        let config = LayoutConfig {
+            node_width: u16::MAX,
+            h_spacing: 100,
+            node_height: u16::MAX,
+            v_spacing: 100,
+            ..Default::default()
+        };
+        auto_layout(&mut g, &config);
+
+        let na = g.node(a).unwrap();
+        let nb = g.node(b).unwrap();
+        assert_eq!(na.x, 0);
+        assert_eq!(nb.x, i32::from(u16::MAX) + 100);
     }
 }

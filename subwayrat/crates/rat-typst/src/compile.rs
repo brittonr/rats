@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, mpsc};
 
 use blake3::Hasher;
 use typst::diag::{
@@ -30,6 +30,7 @@ const DEFAULT_PIXEL_PER_POINT: f64 = 2.0;
 const DEFAULT_MAX_RASTER_WIDTH: u32 = 4_096;
 const DEFAULT_MAX_RASTER_HEIGHT: u32 = 4_096;
 const DEFAULT_MAX_RASTER_PIXELS: u64 = 16_777_216;
+const MAX_WATCHED_FILES_PER_COMPILE: usize = 4_096;
 
 /// Severity of one Typst diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -170,12 +171,12 @@ impl CompilerOptions {
 /// Serves project files from one canonical root and rejects package roots.
 struct RootLoader {
     root: Option<PathBuf>,
-    seen: Arc<Mutex<BTreeSet<String>>>,
+    watched_tx: mpsc::SyncSender<String>,
 }
 
 impl RootLoader {
-    fn new(root: Option<PathBuf>, seen: Arc<Mutex<BTreeSet<String>>>) -> Self {
-        Self { root, seen }
+    fn new(root: Option<PathBuf>, watched_tx: mpsc::SyncSender<String>) -> Self {
+        Self { root, watched_tx }
     }
 }
 
@@ -221,10 +222,7 @@ impl FileLoader for RootLoader {
 
 impl RootLoader {
     fn record_watched(&self, path: &str) {
-        self.seen
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(path.to_string());
+        let _ = self.watched_tx.try_send(path.to_string());
     }
 }
 
@@ -252,26 +250,28 @@ struct PreviewWorld {
     user_source: typst::syntax::Source,
     today: Option<Datetime>,
     root: Option<PathBuf>,
-    loaded: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl PreviewWorld {
-    fn new(fonts: Arc<FontStore>, root: Option<PathBuf>, today: Option<Datetime>) -> Self {
+    fn new(
+        fonts: Arc<FontStore>,
+        root: Option<PathBuf>,
+        today: Option<Datetime>,
+        watched_tx: mpsc::SyncSender<String>,
+    ) -> Self {
         let main = intern_project_file(MAIN_FILE);
         let user = intern_project_file(USER_FILE);
         let root = root.map(|root| root.canonicalize().unwrap_or(root));
-        let loaded = Arc::new(Mutex::new(BTreeSet::new()));
         Self {
             library: LazyHash::new(Library::default()),
             fonts,
-            files: FileStore::new(RootLoader::new(root.clone(), Arc::clone(&loaded))),
+            files: FileStore::new(RootLoader::new(root.clone(), watched_tx)),
             main,
             user,
             main_source: typst::syntax::Source::new(main, String::new()),
             user_source: typst::syntax::Source::new(user, String::new()),
             today,
             root,
-            loaded,
         }
     }
 
@@ -282,23 +282,10 @@ impl PreviewWorld {
 
     fn reset_files(&mut self) {
         self.files.reset();
-        self.loaded
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clear();
     }
 
     fn root(&self) -> Option<&Path> {
         self.root.as_deref()
-    }
-
-    fn loaded_files(&self) -> Vec<String> {
-        self.loaded
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .iter()
-            .cloned()
-            .collect()
     }
 
     fn display_name(&self, id: FileId) -> String {
@@ -635,6 +622,8 @@ impl CompileOutput {
 /// be served from stale compiler state.
 pub struct Compiler {
     world: PreviewWorld,
+    watched_rx: mpsc::Receiver<String>,
+    loaded_files: Vec<String>,
     compile_count: usize,
     evictions: usize,
 }
@@ -645,9 +634,12 @@ impl Compiler {
     pub fn new(options: CompilerOptions) -> Self {
         let mut fonts = FontStore::new();
         fonts.extend(fonts::embedded());
-        let world = PreviewWorld::new(Arc::new(fonts), options.root, options.today);
+        let (watched_tx, watched_rx) = mpsc::sync_channel(MAX_WATCHED_FILES_PER_COMPILE);
+        let world = PreviewWorld::new(Arc::new(fonts), options.root, options.today, watched_tx);
         Self {
             world,
+            watched_rx,
+            loaded_files: Vec::new(),
             compile_count: 0,
             evictions: 0,
         }
@@ -667,7 +659,14 @@ impl Compiler {
         let wrapper = appearance.wrapper();
         self.world.set_sources(&wrapper, source);
         self.world.reset_files();
+        while self.watched_rx.try_recv().is_ok() {}
+        self.loaded_files.clear();
         let warned = typst::compile::<PagedDocument>(&self.world);
+        let mut seen = BTreeSet::new();
+        while let Ok(path) = self.watched_rx.try_recv() {
+            seen.insert(path);
+        }
+        self.loaded_files = seen.into_iter().collect();
         typst::comemo::evict(0);
         self.evictions = self.evictions.saturating_add(1);
         self.compile_count = self.compile_count.saturating_add(1);
@@ -732,7 +731,7 @@ impl Compiler {
     /// trigger a reload.
     #[must_use]
     pub fn loaded_files(&self) -> Vec<String> {
-        self.world.loaded_files()
+        self.loaded_files.clone()
     }
 
     /// Number of embedded font faces retained by the shared font book.

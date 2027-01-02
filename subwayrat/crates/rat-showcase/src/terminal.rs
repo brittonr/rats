@@ -135,16 +135,15 @@ fn drive_loop(
             // The draw succeeded: commit the surface it returned. An invalid
             // candidate is rejected and the previous surface remains routable.
             debug_assert!(drawn.is_some(), "a successful draw returns its candidate");
-            if let Some(candidate) = drawn {
-                if let crate::interaction_surface::CommitOutcome::Rejected(diagnostics) =
+            if let Some(candidate) = drawn
+                && let crate::interaction_surface::CommitOutcome::Rejected(diagnostics) =
                     app.interaction.commit(candidate)
-                    && !diagnostics.is_empty()
-                {
-                    timing.record_diagnostic(crate::application::Diagnostic {
-                        code: crate::application::DiagnosticCode::SurfaceCommitRejected,
-                        subject: None,
-                    });
-                }
+                && !diagnostics.is_empty()
+            {
+                timing.record_diagnostic(crate::application::Diagnostic {
+                    code: crate::application::DiagnosticCode::SurfaceCommitRejected,
+                    subject: None,
+                });
             }
             let completion = registry
                 .complete(&draw)
@@ -226,11 +225,9 @@ fn sync_subscriptions(
         if !declared
             .iter()
             .any(|subscription| subscription.id == ticket.id)
+            && let Ok(crate::application::Completion::Accepted(outcome)) = registry.cancel(&ticket)
         {
-            if let Ok(crate::application::Completion::Accepted(outcome)) = registry.cancel(&ticket)
-            {
-                enqueue(deliveries, outcome)?;
-            }
+            enqueue(deliveries, outcome)?;
         }
     }
     for subscription in declared {

@@ -63,17 +63,39 @@ struct RunOptions {
     gpu_smoke: Option<(PathBuf, &'static str)>,
 }
 
-/// Shared windowed GPU smoke state.
+/// Windowed GPU smoke state owned directly on the UI thread (zero shared mutable state).
 #[cfg(feature = "splat-gpu")]
-#[derive(Clone)]
 struct GpuSmokeState {
     receipt: PathBuf,
     backend: &'static str,
-    run: std::sync::Arc<std::sync::Mutex<GpuSmokeRun>>,
-    frames: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    run: GpuSmokeRun,
+    frames: u64,
 }
 
+/// Cloneable pre-validated fixtures constructed before starting the Iced event loop.
 #[derive(Clone)]
+struct ShowcaseFixtures {
+    theme_fixture: IcedThemeFixture,
+    chrome_fixture: IcedChromeFixture,
+    dialog_fixture: IcedDialogFixture,
+    workspace_fixture: Vec<iced_showcase::replay::IcedReplayArtifact>,
+    catalog_input: ratcore::action_registry::CatalogInput,
+}
+
+impl ShowcaseFixtures {
+    fn new() -> Result<Self, String> {
+        Ok(Self {
+            theme_fixture: iced_theme_fixture()
+                .map_err(|issues| format!("theme projection failed: {issues:?}"))?,
+            chrome_fixture: iced_chrome_fixture(120),
+            dialog_fixture: iced_dialog_fixture()
+                .map_err(|issue| format!("dialog fixture failed: {issue:?}"))?,
+            workspace_fixture: iced_workspace_fixture(),
+            catalog_input: showcase_catalog_input()?,
+        })
+    }
+}
+
 struct ShowcaseState {
     theme_fixture: IcedThemeFixture,
     chrome_fixture: IcedChromeFixture,
@@ -90,12 +112,12 @@ struct ShowcaseState {
     #[cfg(feature = "splat-gpu")]
     gpu: Option<GpuSmokeState>,
     #[cfg(feature = "splat-gpu")]
-    splat: Option<std::sync::Arc<std::sync::Mutex<iced_showcase::splat::SplatDemo>>>,
+    splat: Option<iced_showcase::splat::SplatDemo>,
 }
 
 impl ShowcaseState {
-    /// Builds the shell. A smoke run supplies its receipt path and the window path it took.
-    fn new(options: RunOptions) -> Result<Self, String> {
+    /// Builds the Elm shell state from pre-validated fixtures and launch options.
+    fn from_fixtures(fixtures: ShowcaseFixtures, options: RunOptions) -> Self {
         #[cfg(feature = "splat-gpu")]
         let gpu_requested = options.gpu_smoke.is_some();
         let (smoke_receipt, backend) = match options.native_smoke {
@@ -106,17 +128,15 @@ impl ShowcaseState {
         let gpu = options.gpu_smoke.map(|(receipt, backend)| GpuSmokeState {
             receipt,
             backend,
-            run: std::sync::Arc::new(std::sync::Mutex::new(GpuSmokeRun::new())),
-            frames: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            run: GpuSmokeRun::new(),
+            frames: 0,
         });
-        Ok(Self {
-            theme_fixture: iced_theme_fixture()
-                .map_err(|issues| format!("theme projection failed: {issues:?}"))?,
-            chrome_fixture: iced_chrome_fixture(120),
-            dialog_fixture: iced_dialog_fixture()
-                .map_err(|issue| format!("dialog fixture failed: {issue:?}"))?,
+        Self {
+            theme_fixture: fixtures.theme_fixture,
+            chrome_fixture: fixtures.chrome_fixture,
+            dialog_fixture: fixtures.dialog_fixture,
             dialog_outcome: "none".to_string(),
-            workspace_fixture: iced_workspace_fixture(),
+            workspace_fixture: fixtures.workspace_fixture,
             shell: IcedShellState::default(),
             input: IcedInputAdapter::new(IcedGeometryContext::logical(
                 f64::from(DEFAULT_WIDTH),
@@ -124,27 +144,24 @@ impl ShowcaseState {
                 1.0,
             )),
             motion: AnimationReducedMotionPolicy::FullMotion,
-            catalog_input: showcase_catalog_input()?,
+            catalog_input: fixtures.catalog_input,
             workspace_saved: false,
             smoke_receipt,
             run: SmokeRun::new(backend),
             #[cfg(feature = "splat-gpu")]
             gpu,
             #[cfg(feature = "splat-gpu")]
-            splat: {
-                let demo = if gpu_requested {
-                    iced_showcase::splat::SplatDemo::with_count(
-                        7,
-                        GPU_SMOKE_SPLATS,
-                        DEFAULT_WIDTH as u32,
-                        420,
-                    )
-                } else {
-                    iced_showcase::splat::SplatDemo::new()
-                };
-                demo.map(|demo| std::sync::Arc::new(std::sync::Mutex::new(demo)))
+            splat: if gpu_requested {
+                iced_showcase::splat::SplatDemo::with_count(
+                    7,
+                    GPU_SMOKE_SPLATS,
+                    DEFAULT_WIDTH as u32,
+                    420,
+                )
+            } else {
+                iced_showcase::splat::SplatDemo::new()
             },
-        })
+        }
     }
 
     fn is_smoke(&self) -> bool {
@@ -308,10 +325,10 @@ fn accepted_receipt(path: &Path, backend: &str) -> Result<(), String> {
     if receipt == NativeSmokeReceipt::passed(backend) {
         return Ok(());
     }
-    Err(match receipt.diagnostic {
+    Err(match receipt.diagnostic() {
         Some(diagnostic) => format!(
             "native smoke failed at stage {}: {diagnostic}",
-            receipt.stage
+            receipt.stage()
         ),
         None => "native smoke exited without an accepted pass receipt".to_string(),
     })
@@ -330,8 +347,16 @@ fn latest_window_id() -> Task<Option<iced::window::Id>> {
 }
 
 fn run_application(options: RunOptions) -> Result<(), String> {
-    let state = ShowcaseState::new(options)?;
-    iced::application(move || (state.clone(), startup_task(&state)), update, view)
+    let fixtures = ShowcaseFixtures::new()?;
+    iced::application(
+        move || {
+            let state = ShowcaseState::from_fixtures(fixtures.clone(), options.clone());
+            let task = startup_task(&state);
+            (state, task)
+        },
+        update,
+        view,
+    )
         .title("Rats Iced")
         .subscription(subscription)
         .theme(views::shell_theme())
@@ -458,39 +483,34 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
         }
         #[cfg(feature = "splat-gpu")]
         Message::GpuStep => {
-            if let Some(gpu) = state.gpu.as_ref() {
-                gpu.frames
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if let Some(gpu) = state.gpu.as_mut() {
+                gpu.frames = gpu.frames.saturating_add(1);
             }
             Task::none()
         }
         #[cfg(feature = "splat-gpu")]
         Message::GpuInformation(information) => {
-            if let Some(gpu) = state.gpu.as_ref() {
-                if let Ok(mut run) = gpu.run.lock() {
-                    run.set_graphics(AdapterIdentity {
-                        backend: information.graphics_backend.clone(),
-                        adapter: information.graphics_adapter.clone(),
-                    });
-                }
+            if let Some(gpu) = state.gpu.as_mut() {
+                gpu.run.set_graphics(AdapterIdentity {
+                    backend: information.graphics_backend.clone(),
+                    adapter: information.graphics_adapter.clone(),
+                });
             }
             Task::done(Message::GpuStep)
         }
         #[cfg(feature = "splat-gpu")]
         Message::GpuDeadline => {
-            if let Some(gpu) = state.gpu.as_ref() {
-                if let Ok(mut run) = gpu.run.lock() {
-                    if run.stage() != iced_showcase::gpu_smoke::GpuStage::Complete {
-                        let stage = run.stage();
-                        run.fail(
-                            stage,
-                            format!(
-                                "the {} stage did not complete within {SMOKE_DEADLINE_SECONDS} seconds",
-                                stage.label()
-                            ),
-                        );
-                    }
-                }
+            if let Some(gpu) = state.gpu.as_mut()
+                && gpu.run.stage() != iced_showcase::gpu_smoke::GpuStage::Complete
+            {
+                let stage = gpu.run.stage();
+                gpu.run.fail(
+                    stage,
+                    format!(
+                        "the {} stage did not complete within {SMOKE_DEADLINE_SECONDS} seconds",
+                        stage.label()
+                    ),
+                );
             }
             finish_gpu_smoke(state)
         }
@@ -523,14 +543,11 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
         }
         Message::Native(native) => {
             #[cfg(feature = "splat-gpu")]
-            if let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) = &native {
-                if let Some(splat) = state.splat.as_ref() {
-                    if let Ok(mut splat) = splat.lock() {
-                        if splat.handle_key(key.clone()) {
-                            return Task::none();
-                        }
-                    }
-                }
+            if let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) = &native
+                && let Some(splat) = state.splat.as_mut()
+                && splat.handle_key(key.clone())
+            {
+                return Task::none();
             }
             match state.input.normalize_event(native) {
                 Ok(inputs) => handle_native_inputs(state, &inputs),
@@ -550,15 +567,15 @@ fn handle_frame(state: &mut ShowcaseState, at: Instant) -> Task<Message> {
     if state.is_gpu_smoke() {
         return handle_gpu_frame(state, at);
     }
+    #[cfg(not(feature = "splat-gpu"))]
+    let _ = at;
     let first_frame = state.run.progress() == SmokeProgress::Starting;
     let task = settle(state, SmokeEvent::Frame);
     #[cfg(feature = "splat-gpu")]
-    if let Some(splat) = state.splat.as_ref() {
+    if let Some(splat) = state.splat.as_mut() {
         // A finished worker sort replaces the primitive; the window already
         // renders every frame, so no separate redraw request is needed.
-        if let Ok(mut splat) = splat.lock() {
-            let _ = splat.poll();
-        }
+        let _ = splat.poll();
     }
     if first_frame {
         return Task::done(Message::RunPositiveFixture);
@@ -569,30 +586,19 @@ fn handle_frame(state: &mut ShowcaseState, at: Instant) -> Task<Message> {
 #[cfg(feature = "splat-gpu")]
 fn handle_gpu_frame(state: &mut ShowcaseState, at: Instant) -> Task<Message> {
     let trace = std::env::var_os("RATS_GPU_SMOKE_TRACE").is_some();
-    if let Some(splat) = state.splat.as_ref() {
-        if let Ok(mut splat) = splat.lock() {
-            let started = Instant::now();
-            let _ = splat.poll();
-            if trace {
-                eprintln!("gpu-poll {:?}", started.elapsed());
-            }
+    if let Some(splat) = state.splat.as_mut() {
+        let started = Instant::now();
+        let _ = splat.poll();
+        if trace {
+            eprintln!("gpu-poll {:?}", started.elapsed());
         }
     }
-    let Some(gpu) = state.gpu.as_ref() else {
+    let Some(gpu) = state.gpu.as_mut() else {
         return Task::none();
     };
-    let action = match gpu.run.lock() {
-        Ok(mut run) => run.on_frame(at),
-        Err(_) => {
-            return finish_gpu_smoke(state);
-        }
-    };
+    let action = gpu.run.on_frame(at);
     if trace {
-        let stage = gpu
-            .run
-            .lock()
-            .map(|run| run.stage())
-            .unwrap_or(iced_showcase::gpu_smoke::GpuStage::Complete);
+        let stage = gpu.run.stage();
         eprintln!("gpu-frame stage={stage:?} action={action:?}");
     }
     match action {
@@ -613,8 +619,8 @@ fn handle_gpu_frame(state: &mut ShowcaseState, at: Instant) -> Task<Message> {
             if trace {
                 eprintln!("gpu-orbit {:?} moved={moved}", started.elapsed());
             }
-            if let Ok(mut run) = gpu.run.lock() {
-                run.record_orbit(moved);
+            if let Some(gpu) = state.gpu.as_mut() {
+                gpu.run.record_orbit(moved);
             }
             Task::done(Message::GpuStep)
         }
@@ -627,8 +633,8 @@ fn handle_gpu_frame(state: &mut ShowcaseState, at: Instant) -> Task<Message> {
             if trace {
                 eprintln!("gpu-zoom {:?} moved={moved}", started.elapsed());
             }
-            if let Ok(mut run) = gpu.run.lock() {
-                run.record_zoom(moved);
+            if let Some(gpu) = state.gpu.as_mut() {
+                gpu.run.record_zoom(moved);
             }
             Task::done(Message::GpuStep)
         }
@@ -642,13 +648,13 @@ fn handle_gpu_frame(state: &mut ShowcaseState, at: Instant) -> Task<Message> {
         GpuFrameAction::Drill => {
             match device_loss_drill() {
                 Ok(evidence) => {
-                    if let Ok(mut run) = gpu.run.lock() {
-                        run.record_device_loss(evidence);
+                    if let Some(gpu) = state.gpu.as_mut() {
+                        gpu.run.record_device_loss(evidence);
                     }
                 }
                 Err(error) => {
-                    if let Ok(mut run) = gpu.run.lock() {
-                        run.fail(iced_showcase::gpu_smoke::GpuStage::Drill, error);
+                    if let Some(gpu) = state.gpu.as_mut() {
+                        gpu.run.fail(iced_showcase::gpu_smoke::GpuStage::Drill, error);
                     }
                     return finish_gpu_smoke(state);
                 }
@@ -660,12 +666,11 @@ fn handle_gpu_frame(state: &mut ShowcaseState, at: Instant) -> Task<Message> {
 }
 
 #[cfg(feature = "splat-gpu")]
-fn apply_gpu_camera(state: &ShowcaseState, input: splat_core::SplatCameraInput) -> bool {
+fn apply_gpu_camera(state: &mut ShowcaseState, input: splat_core::SplatCameraInput) -> bool {
     state
         .splat
-        .as_ref()
-        .and_then(|splat| splat.lock().ok().map(|mut splat| splat.apply(input)))
-        .unwrap_or(false)
+        .as_mut()
+        .is_some_and(|splat| splat.apply(input))
 }
 
 #[cfg(feature = "splat-gpu")]
@@ -674,18 +679,11 @@ fn finish_gpu_smoke(state: &ShowcaseState) -> Task<Message> {
         return iced::exit();
     };
     let present_mode = iced_showcase::gpu_smoke::present_mode_label();
-    let receipt = match (state.splat.as_ref(), gpu.run.lock()) {
-        (Some(splat), Ok(run)) => match splat.lock() {
-            Ok(splat) => run.receipt(&splat, gpu.backend, &present_mode),
-            Err(_) => GpuSmokeReceipt::failed(
-                "frame-intervals",
-                "the splat mount lock was poisoned",
-                present_mode,
-            ),
-        },
-        _ => GpuSmokeReceipt::failed(
+    let receipt = match state.splat.as_ref() {
+        Some(splat) => gpu.run.receipt(splat, gpu.backend, &present_mode),
+        None => GpuSmokeReceipt::failed(
             "graphics-adapter",
-            "the splat fixture did not pack or the run lock was poisoned",
+            "the splat fixture did not pack",
             present_mode,
         ),
     };
@@ -748,14 +746,10 @@ fn handle_native_inputs(
                 state.chrome_fixture =
                     iced_chrome_fixture(u16::try_from(*width / 8).unwrap_or(u16::MAX));
                 #[cfg(feature = "splat-gpu")]
-                if let Some(gpu) = state.gpu.as_ref() {
-                    if let Ok(mut run) = gpu.run.lock() {
-                        run.observe_resize(*width as f32, *height as f32);
-                    }
-                    if let Some(splat) = state.splat.as_ref() {
-                        if let Ok(mut splat) = splat.lock() {
-                            let _ = splat.resize(*width, 420);
-                        }
+                if let Some(gpu) = state.gpu.as_mut() {
+                    gpu.run.observe_resize(*width as f32, *height as f32);
+                    if let Some(splat) = state.splat.as_mut() {
+                        let _ = splat.resize(*width, 420);
                     }
                 }
             }
@@ -842,14 +836,10 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
     #[cfg(feature = "splat-gpu")]
     let body = match state.gpu.as_ref() {
         Some(gpu) => {
-            let frame = gpu
-                .frames
-                .load(std::sync::atomic::Ordering::Relaxed);
+            let frame = gpu.frames;
             let adapter = gpu
                 .run
-                .lock()
-                .ok()
-                .and_then(|run| run.graphics_label())
+                .graphics_label()
                 .unwrap_or_else(|| "pending".to_string());
             body.push(text(format!("gpu-frame={frame} · adapter={adapter}")))
         }
@@ -858,13 +848,7 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
 
     #[cfg(feature = "splat-gpu")]
     let body = match state.splat.as_ref() {
-        Some(splat) => match splat.lock() {
-            Ok(splat) => {
-                let body = body.push(splat.view::<Message>());
-                body
-            }
-            Err(_) => body,
-        },
+        Some(splat) => body.push(splat.view::<Message>()),
         None => body,
     };
 
