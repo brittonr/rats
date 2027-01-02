@@ -153,8 +153,9 @@ check_policy() {
   cargo metadata --locked --format-version 1 | jq -e '
     def package($name): .packages[] | select(.name == $name);
     ([package("rat-performance-evidence").dependencies[].name] | sort ==
-      ["blake3", "rat-editor", "rat-starter", "rat-table", "rat-tree", "ratatui", "ratcore", "serde_json"]) and
-    ([.packages[] | select(.name != "rat-performance-evidence") | .dependencies[] | select(.name == "rat-performance-evidence")] | length == 0)
+      ["blake3", "rat-editor", "rat-starter", "rat-table", "rat-tree", "ratatui", "ratcore", "rats-verify", "serde_json"]) and
+    ([.packages[] | select(.name != "rat-performance-evidence") | .dependencies[] | select(.name == "rat-performance-evidence")] | length == 0) and
+    ([.packages[] | select(.name != "rats-telemetry") | .dependencies[] | select(.name == "rats-telemetry")] | length == 0)
   ' >/dev/null || fail "performance dependencies entered a production package graph"
   rg -q 'data-performance-accepted-render' "$ROOT/tools/subwayrat-web-browser-smoke.rs" \
     || fail "browser accepted-render marker missing"

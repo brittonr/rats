@@ -12,3 +12,13 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["registry"] }
+
+[dev-dependencies]
+ratatui = { workspace = true }
+ratcore = { workspace = true }
+rats-verify = { workspace = true }
+splat-core = { path = "../../splat/crates/splat-core", features = ["tracing"] }
+rat-editor = { path = "../../subwayrat/crates/rat-editor", features = ["tracing"] }
+rat-starter = { path = "../../subwayrat/crates/rat-starter" }
+rat-table = { path = "../../subwayrat/crates/rat-table", features = ["tracing"] }
+rat-tree = { path = "../../subwayrat/crates/rat-tree", features = ["tracing"] }

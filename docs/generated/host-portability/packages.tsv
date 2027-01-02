@@ -62,6 +62,7 @@ package.rat-workbench.production	rat-workbench	subwayrat/crates/rat-workbench	su
 package.ratcore.production	ratcore	ratcore	ratcore-maintainers	pure-core	production	scope.host-independent-values	included	-	conforming	-
 package.rats-iced.production	rats-iced	iced/crates/rats-iced	iced-maintainers	reusable-library	production	scope.linux-x86_64-implementation	included	-	conforming	-
 package.rats-sim.production	rats-sim	crates/rats-sim	ratcore-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
+package.rats-telemetry.evidence	rats-telemetry	crates/rats-telemetry	ratcore-maintainers	evidence-harness	production	scope.host-independent-values	included	-	evidence-only	-
 package.rats-verify.production	rats-verify	crates/rats-verify	ratcore-maintainers	evidence-harness	production	scope.host-independent-values	included	-	evidence-only	-
 package.rats-workbench-conformance.evidence	rats-workbench-conformance	crates/rats-workbench-conformance	ratcore-maintainers	evidence-harness	production	scope.linux-x86_64-implementation	included	-	evidence-only	-
 package.rats-workbench.production	rats-workbench	crates/rats-workbench	ratcore-maintainers	pure-core	production	scope.host-independent-values	included	-	conforming	-

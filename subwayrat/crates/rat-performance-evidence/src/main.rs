@@ -117,10 +117,7 @@ fn main() -> Result<(), String> {
             Path::new(&args[3]),
             Path::new(&args[4]),
         ),
-        Some("telemetry") if args.len() == 4 => {
-            run_telemetry(Path::new(&args[2]), Path::new(&args[3]))
-        }
-        _ => Err("usage: performance-evidence-harness <self-check|native OUT|gate-native CURRENT BASELINE BUDGETS|evaluate-browser SAMPLES OUT|gate-browser CURRENT BASELINE BUDGETS|telemetry BOTTLENECKS_OUT OTLP_OUT>".into()),
+        _ => Err("usage: performance-evidence-harness <self-check|native OUT|gate-native CURRENT BASELINE BUDGETS|evaluate-browser SAMPLES OUT|gate-browser CURRENT BASELINE BUDGETS>".into()),
     }
 }
 
@@ -167,64 +164,6 @@ fn validate_inventory(scenarios: &[Scenario]) -> Result<(), String> {
             return Err(format!("invalid performance scenario: {}", scenario.id));
         }
     }
-    Ok(())
-}
-
-fn run_telemetry(bottlenecks_path: &Path, otlp_path: &Path) -> Result<(), String> {
-    validate_inventory(NATIVE_SCENARIOS)?;
-    let (run_result, handle) =
-        rats_telemetry::capture_scoped("rats-performance-e2e", rats_telemetry::MAX_RECORDED_SPANS, || -> Result<(), String> {
-            for _ in 0..5 {
-                {
-                    let _s = tracing::info_span!("core.action_registry", component = "ratcore").entered();
-                    let _ = black_box(action_registry_transition()?);
-                }
-                {
-                    let _s = tracing::info_span!("core.replay_script", component = "ratcore").entered();
-                    let _ = black_box(replay_script()?);
-                }
-                {
-                    let _s = tracing::info_span!("collection.table_materialize", component = "rat-table").entered();
-                    let _ = black_box(table_materialize()?);
-                }
-                {
-                    let _s = tracing::info_span!("tui.frame", component = "rat-table", scenario = "table-render").entered();
-                    let _ = black_box(table_render()?);
-                }
-                {
-                    let _s = tracing::info_span!("tui.frame", component = "rat-tree", scenario = "tree-render").entered();
-                    let _ = black_box(tree_render()?);
-                }
-                {
-                    let _s = tracing::info_span!("tui.frame", component = "rat-editor", scenario = "editor-input-render").entered();
-                    let _ = black_box(editor_input_render()?);
-                }
-                {
-                    let _s = tracing::info_span!("tui.frame", component = "rat-starter", scenario = "starter-shell").entered();
-                    let _ = black_box(starter_shell_render()?);
-                }
-            }
-            // Also capture splat-core e2e component breakdown (100k Gaussian cloud @ 80x48).
-            let scene = splat_core::fixture::gaussian_cloud(7, 100_000);
-            let camera = splat_core::OrbitCamera::default().camera();
-            let viewport = splat_core::Viewport::new(80, 48);
-            let options = splat_core::RenderOptions {
-                lod: Some(splat_core::LodOptions::for_target(splat_core::LodTarget::Desktop)),
-                ..splat_core::RenderOptions::default()
-            };
-            for _ in 0..3 {
-                let image = splat_core::render_scene(&scene, &camera, viewport, &options)
-                    .map_err(|err| format!("splat telemetry render failed: {err}"))?;
-                black_box(image);
-            }
-            Ok(())
-        });
-    run_result?;
-    let report = handle.bottleneck_report();
-    let report_json =
-        serde_json::to_value(&report).map_err(|err| format!("serialize bottleneck report: {err}"))?;
-    write_json(bottlenecks_path, &report_json)?;
-    write_json(otlp_path, &handle.to_otlp_json())?;
     Ok(())
 }
 
@@ -335,7 +274,7 @@ fn evaluate_samples(samples: &[u64], ceiling: u64) -> Result<(u64, u64, u64), St
 
 fn action_registry_transition() -> Result<(u64, String), String> {
     use ratcore::action_registry::{
-        ActiveBindingLayer, ActionDescriptor, ActionSource, BindingCatalogBuilder,
+        ActionDescriptor, ActionSource, ActiveBindingLayer, BindingCatalogBuilder,
         RendererKeyCapabilities, accept_binding_catalog, build_registry,
         project_binding_command_views, project_menu_items,
     };

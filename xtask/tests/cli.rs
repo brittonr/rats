@@ -979,9 +979,19 @@ fn bless_snapshot_leaves_receipts_and_stale_matrix_views_unchanged() {
     )
     .expect("workspace manifest");
     let source = workspace_root().join("docs/generated/host-portability-matrix");
-    for name in ["receipts.tsv", "matrix.tsv"] {
-        std::fs::copy(source.join(name), matrix_dir.join(name)).expect("checked view copies");
+    std::fs::copy(source.join("receipts.tsv"), matrix_dir.join("receipts.tsv"))
+        .expect("checked receipts copy");
+    let mut matrix_seed =
+        std::fs::read_to_string(source.join("matrix.tsv")).expect("checked matrix is readable");
+    if !matrix_seed
+        .lines()
+        .any(|line| line.contains("native-terminal") && line.contains("stale"))
+    {
+        matrix_seed.push_str(
+            "rats.host-portability-matrix.v1\tnative-terminal\tx86_64-unknown-linux-gnu\tstale\tcompile,native-host-test,native-runtime-smoke\tsource-hash-changed\n",
+        );
     }
+    std::fs::write(matrix_dir.join("matrix.tsv"), matrix_seed).expect("stale matrix seed");
     let receipts_before =
         std::fs::read(matrix_dir.join("receipts.tsv")).expect("receipts are readable");
     let matrix_before = std::fs::read(matrix_dir.join("matrix.tsv")).expect("matrix is readable");

@@ -1932,9 +1932,9 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         1
     ),
     effect!(
-        "effect.rat-showcase.main-terminal",
+        "effect.rat-showcase.tiler-terminal",
         "rat-showcase",
-        "subwayrat/crates/rat-showcase/src/main.rs",
+        "subwayrat/crates/rat-showcase/src/tiler.rs",
         PRODUCTION,
         TERMINAL,
         READ,
@@ -2306,6 +2306,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         1
     ),
     effect!(
+        "effect.iced.gpu-smoke.clock",
+        "iced-showcase",
+        "iced/crates/iced-showcase/src/gpu_smoke.rs",
+        super::SourceSurface::Evidence,
+        CLOCK,
+        READ,
+        ICED_OWNER,
+        HARNESS,
+        super::SCOPE_LINUX_X86_64,
+        INCLUDED,
+        "iced-showcase.gpu-smoke-timing",
+        EVIDENCE_ONLY,
+        None,
+        CLOCK_SCAN,
+        1
+    ),
+    effect!(
         "effect.met-cache.test-clock",
         "met-cache",
         "meteorite/crates/met-cache/tests/cache.rs",
@@ -2320,7 +2337,24 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         CLOCK_SCAN,
-        1
+        8
+    ),
+    effect!(
+        "effect.met-cache.eviction-test-clock",
+        "met-cache",
+        "meteorite/crates/met-cache/tests/eviction.rs",
+        super::SourceSurface::Test,
+        CLOCK,
+        READ,
+        MET_OWNER,
+        HARNESS,
+        super::SCOPE_NATIVE_UNCLAIMED,
+        NA,
+        "met-cache.test-time",
+        EVIDENCE_ONLY,
+        None,
+        CLOCK_SCAN,
+        11
     ),
     effect!(
         "effect.rat-performance-evidence.timing-clock",
@@ -2340,9 +2374,9 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         1
     ),
     effect!(
-        "effect.rat-showcase.notification-clock",
+        "effect.rat-showcase.app-clock",
         "rat-showcase",
-        "subwayrat/crates/rat-showcase/src/main.rs",
+        "subwayrat/crates/rat-showcase/src/app/mod.rs",
         PRODUCTION,
         CLOCK,
         READ,
@@ -2354,7 +2388,24 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         CLOCK_SCAN,
-        3
+        1
+    ),
+    effect!(
+        "effect.rat-showcase.terminal-ide-test-clock",
+        "rat-showcase",
+        "subwayrat/crates/rat-showcase/src/tests/terminal_ide.rs",
+        super::SourceSurface::Test,
+        CLOCK,
+        READ,
+        SUBWAY_OWNER,
+        HARNESS,
+        super::SCOPE_NATIVE_UNCLAIMED,
+        NA,
+        "rat-showcase.test-time",
+        EVIDENCE_ONLY,
+        None,
+        CLOCK_SCAN,
+        2
     ),
     effect!(
         "effect.rat-showcase.application-test-clock",
@@ -3225,6 +3276,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         None,
         TARGET_SCAN,
         4
+    ),
+    effect!(
+        "effect.subwayrat.facade-target-branch",
+        "subwayrat",
+        "subwayrat/crates/subwayrat/src/lib.rs",
+        PRODUCTION,
+        TARGET_BRANCH,
+        READ,
+        SUBWAY_OWNER,
+        ADAPTER,
+        super::SCOPE_HOST_INDEPENDENT,
+        INCLUDED,
+        "subwayrat.facade-wasm-gate",
+        CONFORMING,
+        None,
+        TARGET_SCAN,
+        1
     ),
     effect!(
         "effect.met-splat.library-target-branch",

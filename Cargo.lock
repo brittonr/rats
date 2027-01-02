@@ -5568,11 +5568,8 @@ dependencies = [
  "rat-tree",
  "ratatui",
  "ratcore",
- "rats-telemetry",
  "rats-verify",
  "serde_json",
- "splat-core",
- "tracing",
 ]
 
 [[package]]
@@ -5870,8 +5867,16 @@ name = "rats-telemetry"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "rat-editor",
+ "rat-starter",
+ "rat-table",
+ "rat-tree",
+ "ratatui",
+ "ratcore",
+ "rats-verify",
  "serde",
  "serde_json",
+ "splat-core",
  "tracing",
  "tracing-subscriber",
 ]
