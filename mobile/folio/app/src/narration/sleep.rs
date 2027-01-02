@@ -51,52 +51,76 @@ pub struct SleepContext {
     pub pending_switch_spine: i64,
 }
 
+/// How an expired or chapter-end sleep timer stops playback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SleepStop {
+    /// Pause the active player now.
+    PausePlayer,
+    /// Playback is already paused: clear focus-resume and publish paused state.
+    PublishPaused,
+}
+
+impl SleepStop {
+    const fn from_phase(phase: Phase) -> Self {
+        if matches!(phase, Phase::Paused) {
+            Self::PublishPaused
+        } else {
+            Self::PausePlayer
+        }
+    }
+}
+
 /// Result of one sleep decision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SleepDecision {
-    /// Whether the event applies at all.
-    pub accepted: bool,
-    /// Whether the platform must remove a scheduled expiry.
-    pub cancel_pending: bool,
-    /// Timer that stays armed after the event.
-    pub timer: SleepTimer,
-    /// Minutes to schedule before expiry; `0` schedules nothing.
-    pub schedule_minutes: u32,
-    /// Pause playback now.
-    pub pause: bool,
-    /// Publish a paused state instead of pausing the player.
-    pub emit_paused: bool,
-    /// Publish the current phase, for a newly armed timer.
-    pub emit_state: bool,
-    /// Clear a resume-after-focus request before publishing the pause.
-    pub clear_resume_after_focus: bool,
-    /// Set when the next chapter is held for the paused session.
-    pub next_chapter_after_sleep: Option<usize>,
-    /// Clear a previously held chapter.
-    pub clear_next_chapter_after_sleep: bool,
-    /// Whether the book ended under the chapter-end timer.
-    pub finish_book: bool,
-    /// Ask for the replacement narrator after holding the paused chapter.
-    pub request_switch: bool,
+pub enum SleepDecision {
+    /// Event does not apply; leave the armed timer untouched.
+    Ignored {
+        /// Currently armed timer preserved unchanged.
+        timer: SleepTimer,
+    },
+    /// Timer was cleared without pausing or emitting state.
+    Cleared,
+    /// Timer was armed (or turned off explicitly on an active session).
+    Armed {
+        /// Timer that stays armed after the event.
+        timer: SleepTimer,
+        /// Minutes to schedule before expiry; `0` schedules nothing.
+        schedule_minutes: u32,
+    },
+    /// A scheduled minute timer expired.
+    Expired {
+        /// How playback stops for the expiry.
+        stop: SleepStop,
+    },
+    /// Chapter-end timer held the next chapter and stopped playback.
+    ChapterEndHeld {
+        /// Next spine held for the paused session.
+        next_chapter: usize,
+        /// How playback stops for the hold.
+        stop: SleepStop,
+        /// Ask for the replacement narrator after holding the paused chapter.
+        request_switch: bool,
+    },
+    /// Chapter-end timer fired on the final chapter and finished the book.
+    BookFinished,
 }
 
 impl SleepDecision {
     /// A decision that leaves the service untouched.
     #[must_use]
     pub const fn ignored(timer: SleepTimer) -> Self {
-        Self {
-            accepted: false,
-            cancel_pending: false,
-            timer,
-            schedule_minutes: 0,
-            pause: false,
-            emit_paused: false,
-            emit_state: false,
-            clear_resume_after_focus: false,
-            next_chapter_after_sleep: None,
-            clear_next_chapter_after_sleep: false,
-            finish_book: false,
-            request_switch: false,
+        Self::Ignored { timer }
+    }
+
+    /// Timer that remains armed after applying this decision.
+    #[must_use]
+    pub const fn timer(self) -> SleepTimer {
+        match self {
+            Self::Ignored { timer } | Self::Armed { timer, .. } => timer,
+            Self::Cleared
+            | Self::Expired { .. }
+            | Self::ChapterEndHeld { .. }
+            | Self::BookFinished => SleepTimer::Off,
         }
     }
 }
@@ -105,37 +129,19 @@ impl SleepDecision {
 #[must_use]
 pub fn decide(context: SleepContext, event: SleepEvent) -> SleepDecision {
     match event {
-        SleepEvent::Clear => SleepDecision {
-            accepted: true,
-            cancel_pending: true,
-            timer: SleepTimer::Off,
-            ..SleepDecision::ignored(SleepTimer::Off)
-        },
+        SleepEvent::Clear => SleepDecision::Cleared,
         SleepEvent::Set(timer) => {
             if !context.active {
                 return SleepDecision::ignored(context.timer);
             }
-            SleepDecision {
-                accepted: true,
-                cancel_pending: true,
+            SleepDecision::Armed {
                 timer,
                 schedule_minutes: timer.minutes(),
-                emit_state: true,
-                ..SleepDecision::ignored(timer)
             }
         }
-        SleepEvent::Expire => {
-            let paused = context.phase == Phase::Paused;
-            SleepDecision {
-                accepted: true,
-                cancel_pending: true,
-                timer: SleepTimer::Off,
-                pause: !paused,
-                emit_paused: paused,
-                clear_resume_after_focus: paused,
-                ..SleepDecision::ignored(SleepTimer::Off)
-            }
-        }
+        SleepEvent::Expire => SleepDecision::Expired {
+            stop: SleepStop::from_phase(context.phase),
+        },
         SleepEvent::ChapterEnd {
             spine,
             count,
@@ -144,23 +150,16 @@ pub fn decide(context: SleepContext, event: SleepEvent) -> SleepDecision {
             if context.timer != SleepTimer::ChapterEnd || !complete {
                 return SleepDecision::ignored(context.timer);
             }
-            let has_next = spine.saturating_add(1) < count;
-            let paused = context.phase == Phase::Paused;
             let next_spine = spine.saturating_add(1);
+            if next_spine >= count {
+                return SleepDecision::BookFinished;
+            }
             let pending_matches =
                 context.pending_switch_spine == i64::try_from(next_spine).unwrap_or(-1);
-            SleepDecision {
-                accepted: true,
-                cancel_pending: true,
-                timer: SleepTimer::Off,
-                pause: has_next && !paused,
-                emit_paused: has_next && paused,
-                clear_resume_after_focus: has_next && paused,
-                next_chapter_after_sleep: has_next.then_some(next_spine),
-                clear_next_chapter_after_sleep: !has_next,
-                finish_book: !has_next,
-                request_switch: has_next && context.switch_wanted && !pending_matches,
-                ..SleepDecision::ignored(SleepTimer::Off)
+            SleepDecision::ChapterEndHeld {
+                next_chapter: next_spine,
+                stop: SleepStop::from_phase(context.phase),
+                request_switch: context.switch_wanted && !pending_matches,
             }
         }
     }
@@ -229,25 +228,56 @@ pub fn decide_json(input: &str) -> String {
         _ => return error_json("unknown sleep event"),
     };
     let decision = decide(context, event);
+    decision_to_json(decision).to_string()
+}
+
+fn decision_to_json(decision: SleepDecision) -> serde_json::Value {
+    let accepted = !matches!(decision, SleepDecision::Ignored { .. });
+    let (schedule_minutes, stop, emit_state, next_chapter, clear_next, finish_book, request_switch) =
+        match decision {
+            SleepDecision::Ignored { .. } | SleepDecision::Cleared => {
+                (0, None, false, None, false, false, false)
+            }
+            SleepDecision::Armed {
+                schedule_minutes, ..
+            } => (schedule_minutes, None, true, None, false, false, false),
+            SleepDecision::Expired { stop } => (0, Some(stop), false, None, false, false, false),
+            SleepDecision::ChapterEndHeld {
+                next_chapter,
+                stop,
+                request_switch,
+            } => (
+                0,
+                Some(stop),
+                false,
+                Some(next_chapter),
+                false,
+                false,
+                request_switch,
+            ),
+            SleepDecision::BookFinished => (0, None, false, None, true, true, false),
+        };
+    let pause = matches!(stop, Some(SleepStop::PausePlayer));
+    let emit_paused = matches!(stop, Some(SleepStop::PublishPaused));
     let mut response = serde_json::json!({
-        "accepted": decision.accepted,
-        "cancel_pending": decision.cancel_pending,
-        "timer": bridge_timer_wire(decision.timer),
-        "schedule_minutes": decision.schedule_minutes,
-        "pause": decision.pause,
-        "emit_paused": decision.emit_paused,
-        "emit_state": decision.emit_state,
-        "clear_resume_after_focus": decision.clear_resume_after_focus,
-        "finish_book": decision.finish_book,
-        "request_switch": decision.request_switch,
+        "accepted": accepted,
+        "cancel_pending": accepted,
+        "timer": bridge_timer_wire(decision.timer()),
+        "schedule_minutes": schedule_minutes,
+        "pause": pause,
+        "emit_paused": emit_paused,
+        "emit_state": emit_state,
+        "clear_resume_after_focus": emit_paused,
+        "finish_book": finish_book,
+        "request_switch": request_switch,
     });
-    if let Some(next) = decision.next_chapter_after_sleep {
+    if let Some(next) = next_chapter {
         response["next_chapter_after_sleep"] = serde_json::json!(next);
     }
-    if decision.clear_next_chapter_after_sleep {
+    if clear_next {
         response["next_chapter_after_sleep"] = serde_json::json!(-1);
     }
-    response.to_string()
+    response
 }
 
 /// Android and the reader command share this timer wire spelling.
@@ -277,7 +307,8 @@ fn error_json(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        EVENT_CHAPTER_END, EVENT_EXPIRE, EVENT_SET, SleepContext, SleepEvent, decide, decide_json,
+        EVENT_CHAPTER_END, EVENT_EXPIRE, EVENT_SET, SleepContext, SleepDecision, SleepEvent,
+        SleepStop, decide, decide_json,
     };
     use crate::narration::{Phase, SleepTimer};
 
@@ -297,12 +328,13 @@ mod tests {
             context(Phase::Playing, SleepTimer::Off),
             SleepEvent::Set(SleepTimer::Min30),
         );
-        assert!(decision.accepted);
-        assert!(decision.cancel_pending);
-        assert_eq!(decision.timer, SleepTimer::Min30);
-        assert_eq!(decision.schedule_minutes, 30);
-        assert!(decision.emit_state);
-        assert!(!decision.pause);
+        assert_eq!(
+            decision,
+            SleepDecision::Armed {
+                timer: SleepTimer::Min30,
+                schedule_minutes: 30,
+            }
+        );
     }
 
     #[test]
@@ -314,9 +346,7 @@ mod tests {
             },
             SleepEvent::Set(SleepTimer::Min15),
         );
-        assert!(!decision.accepted);
-        assert_eq!(decision.timer, SleepTimer::Off);
-        assert_eq!(decision.schedule_minutes, 0);
+        assert_eq!(decision, SleepDecision::Ignored { timer: SleepTimer::Off });
     }
 
     #[test]
@@ -325,10 +355,12 @@ mod tests {
             context(Phase::Playing, SleepTimer::Min15),
             SleepEvent::Expire,
         );
-        assert!(decision.accepted);
-        assert_eq!(decision.timer, SleepTimer::Off);
-        assert!(decision.pause);
-        assert!(!decision.emit_paused);
+        assert_eq!(
+            decision,
+            SleepDecision::Expired {
+                stop: SleepStop::PausePlayer,
+            }
+        );
     }
 
     #[test]
@@ -337,9 +369,12 @@ mod tests {
             context(Phase::Paused, SleepTimer::Min15),
             SleepEvent::Expire,
         );
-        assert!(!decision.pause);
-        assert!(decision.emit_paused);
-        assert!(decision.clear_resume_after_focus);
+        assert_eq!(
+            decision,
+            SleepDecision::Expired {
+                stop: SleepStop::PublishPaused,
+            }
+        );
     }
 
     #[test]
@@ -352,13 +387,14 @@ mod tests {
                 complete: true,
             },
         );
-        assert!(decision.accepted);
-        assert_eq!(decision.next_chapter_after_sleep, Some(2));
-        assert!(decision.pause);
-        assert!(decision.cancel_pending);
-        assert_eq!(decision.timer, SleepTimer::Off);
-        assert!(!decision.finish_book);
-        assert!(!decision.request_switch);
+        assert_eq!(
+            decision,
+            SleepDecision::ChapterEndHeld {
+                next_chapter: 2,
+                stop: SleepStop::PausePlayer,
+                request_switch: false,
+            }
+        );
     }
 
     #[test]
@@ -374,7 +410,14 @@ mod tests {
                 complete: true,
             },
         );
-        assert!(wanted.request_switch);
+        assert_eq!(
+            wanted,
+            SleepDecision::ChapterEndHeld {
+                next_chapter: 2,
+                stop: SleepStop::PublishPaused,
+                request_switch: true,
+            }
+        );
         let matching = decide(
             SleepContext {
                 switch_wanted: true,
@@ -387,7 +430,14 @@ mod tests {
                 complete: true,
             },
         );
-        assert!(!matching.request_switch);
+        assert_eq!(
+            matching,
+            SleepDecision::ChapterEndHeld {
+                next_chapter: 2,
+                stop: SleepStop::PublishPaused,
+                request_switch: false,
+            }
+        );
         let finished = decide(
             SleepContext {
                 switch_wanted: true,
@@ -399,7 +449,7 @@ mod tests {
                 complete: true,
             },
         );
-        assert!(!finished.request_switch);
+        assert_eq!(finished, SleepDecision::BookFinished);
     }
 
     #[test]
@@ -412,10 +462,14 @@ mod tests {
                 complete: true,
             },
         );
-        assert!(decision.emit_paused);
-        assert!(decision.clear_resume_after_focus);
-        assert_eq!(decision.next_chapter_after_sleep, Some(1));
-        assert!(!decision.pause);
+        assert_eq!(
+            decision,
+            SleepDecision::ChapterEndHeld {
+                next_chapter: 1,
+                stop: SleepStop::PublishPaused,
+                request_switch: false,
+            }
+        );
     }
 
     #[test]
@@ -428,9 +482,7 @@ mod tests {
                 complete: true,
             },
         );
-        assert!(decision.finish_book);
-        assert!(decision.clear_next_chapter_after_sleep);
-        assert_eq!(decision.next_chapter_after_sleep, None);
+        assert_eq!(decision, SleepDecision::BookFinished);
     }
 
     #[test]
@@ -443,9 +495,12 @@ mod tests {
                 complete: true,
             },
         );
-        assert!(!decision.accepted);
-        assert!(!decision.pause);
-        assert_eq!(decision.timer, SleepTimer::Min15);
+        assert_eq!(
+            decision,
+            SleepDecision::Ignored {
+                timer: SleepTimer::Min15,
+            }
+        );
     }
 
     #[test]
@@ -454,11 +509,7 @@ mod tests {
             context(Phase::Playing, SleepTimer::Min15),
             SleepEvent::Clear,
         );
-        assert!(decision.accepted);
-        assert!(decision.cancel_pending);
-        assert_eq!(decision.timer, SleepTimer::Off);
-        assert!(!decision.pause);
-        assert!(!decision.emit_state);
+        assert_eq!(decision, SleepDecision::Cleared);
     }
 
     #[test]
