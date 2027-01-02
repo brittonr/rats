@@ -1,82 +1,67 @@
+#[cfg(target_os = "android")]
 use std::borrow::Cow;
+use std::collections::VecDeque;
+#[cfg(target_os = "android")]
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "android")]
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::Message;
+#[cfg(target_os = "android")]
 use crate::reader_motion::{Motion, Slide, TOUCH_SLOP, Velocity};
+#[cfg(target_os = "android")]
 use crate::reader_progress::TrackKind;
+#[cfg(target_os = "android")]
 use iced_widgets::scrubber::track_fraction;
-use crate::{FolioReader, Message, Spread};
+#[cfg(target_os = "android")]
+use crate::{FolioReader, Spread};
+#[cfg(target_os = "android")]
 use folio_engine::library::TurnAnimation;
+#[cfg(target_os = "android")]
 use folio_engine::sync::SourceKind;
+#[cfg(target_os = "android")]
 use iced::Color;
+#[cfg(target_os = "android")]
 use iced_winit::core::{Event, Pixels, Point, Rectangle, mouse, renderer, time::Instant, window};
+#[cfg(target_os = "android")]
 use iced_winit::graphics::Viewport;
+#[cfg(target_os = "android")]
 use iced_winit::runtime::user_interface::{self, UserInterface};
+#[cfg(target_os = "android")]
 use iced_winit::{Clipboard, conversion};
+#[cfg(target_os = "android")]
 use jni::objects::{JClass, JObject, JString, JValue};
+#[cfg(target_os = "android")]
 use jni::sys::{jboolean, jfloat, jint, jlong, jstring};
+#[cfg(target_os = "android")]
 use jni::{JNIEnv, JavaVM};
+#[cfg(target_os = "android")]
 use winit::application::ApplicationHandler;
+#[cfg(target_os = "android")]
 use winit::event::{StartCause, WindowEvent};
+#[cfg(target_os = "android")]
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+#[cfg(target_os = "android")]
 use winit::keyboard::ModifiersState;
+#[cfg(target_os = "android")]
 use winit::platform::android::EventLoopBuilderExtAndroid;
+#[cfg(target_os = "android")]
 use winit::platform::android::activity::AndroidApp;
+#[cfg(target_os = "android")]
 use winit::window::{Window, WindowId};
 
+#[cfg(target_os = "android")]
 mod blit;
 
-static IMPORTED: Mutex<Option<String>> = Mutex::new(None);
-static BACK_REQUESTED: AtomicBool = AtomicBool::new(false);
-static CAN_BACK: AtomicBool = AtomicBool::new(false);
-static CAN_VOLUME: AtomicBool = AtomicBool::new(false);
-static KEEP_AWAKE: AtomicBool = AtomicBool::new(false);
-static VOLUME_REQUEST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
-static NIGHT_MODE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
-static FOLD_ANGLE: Mutex<Option<f32>> = Mutex::new(None);
-static WINDOW_FOLD: Mutex<Option<WindowFold>> = Mutex::new(None);
-static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
-static READER_WAKE: Mutex<Option<EventLoopProxy<()>>> = Mutex::new(None);
-static ANIMATIONS_ENABLED: AtomicBool = AtomicBool::new(true);
+/// Maximum queued audio worker replies retained by [`AndroidBridgeMailbox`]
+/// before oldest entries are evicted to bound memory.
+const MAX_AUDIO_REPLIES: usize = 256;
 
-pub(crate) fn wake_reader() {
-    if let Ok(proxy) = READER_WAKE.lock()
-        && let Some(proxy) = proxy.as_ref()
-    {
-        let _ = proxy.send_event(());
-    }
-}
-
-#[derive(Default)]
-struct AudioUpdates {
-    serial: u64,
-    current: Option<crate::listening::Event>,
-    replies: Vec<Message>,
-}
-
-static AUDIO: Mutex<AudioUpdates> = Mutex::new(AudioUpdates {
-    serial: 0, current: None, replies: Vec::new(),
-});
-
-pub(crate) fn audio_result(message: Message) {
-    if let Ok(mut audio) = AUDIO.lock() {
-        audio.replies.push(message);
-    }
-    wake_reader();
-}
-
-fn take_imported() -> Option<String> {
-    IMPORTED.lock().ok().and_then(|mut slot| slot.take())
-}
-
-fn take_text_result() -> Option<(String, String)> {
-    TEXT_RESULT.lock().ok().and_then(|mut slot| slot.take())
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct WindowFold {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WindowFold {
     width: i32,
     height: i32,
     vertical: bool,
@@ -84,11 +69,324 @@ struct WindowFold {
     end: i32,
 }
 
+impl WindowFold {
+    /// Validates and constructs a hinge/fold geometry from Android metrics.
+    pub(crate) fn from_metrics(
+        width: i32,
+        height: i32,
+        vertical: bool,
+        start: i32,
+        end: i32,
+    ) -> Option<Self> {
+        let limit = if vertical { width } else { height };
+        (width > 0 && height > 0 && start > 0 && end >= start && end < limit).then_some(Self {
+            width,
+            height,
+            vertical,
+            start,
+            end,
+        })
+    }
+}
+
+struct AudioUpdates {
+    serial: u64,
+    current: Option<crate::listening::Event>,
+    replies: VecDeque<Message>,
+}
+
+impl AudioUpdates {
+    const fn new() -> Self {
+        Self {
+            serial: 0,
+            current: None,
+            replies: VecDeque::new(),
+        }
+    }
+}
+
+struct BridgeState {
+    imported: Option<String>,
+    back_requested: bool,
+    can_back: bool,
+    can_volume: bool,
+    keep_awake: bool,
+    volume_request: i32,
+    night_mode: Option<bool>,
+    fold_angle: Option<f32>,
+    window_fold: Option<WindowFold>,
+    text_result: Option<(String, String)>,
+    animations_enabled: bool,
+    audio: AudioUpdates,
+}
+
+impl BridgeState {
+    const fn new() -> Self {
+        Self {
+            imported: None,
+            back_requested: false,
+            can_back: false,
+            can_volume: false,
+            keep_awake: false,
+            volume_request: 0,
+            night_mode: None,
+            fold_angle: None,
+            window_fold: None,
+            text_result: None,
+            animations_enabled: true,
+            audio: AudioUpdates::new(),
+        }
+    }
+}
+
+/// Single cohesive mailbox consolidating all JNI <-> Reader event-loop slots.
+///
+/// Replaces the 13 scattered `static Mutex`/`Atomic*` globals with latest-wins
+/// slots, a bounded audio-reply ring buffer, and out-of-lock event-loop wakeups.
+pub(crate) struct AndroidBridgeMailbox {
+    state: Mutex<BridgeState>,
+    #[cfg(target_os = "android")]
+    wake_proxy: Mutex<Option<EventLoopProxy<()>>>,
+    #[cfg(target_os = "android")]
+    playback_lane: crate::pack_client::RequestLane,
+    #[cfg(target_os = "android")]
+    voice_switch_lane: crate::pack_client::RequestLane,
+    #[cfg(test)]
+    wake_count: AtomicUsize,
+}
+
+impl AndroidBridgeMailbox {
+    pub(crate) const fn new() -> Self {
+        Self {
+            state: Mutex::new(BridgeState::new()),
+            #[cfg(target_os = "android")]
+            wake_proxy: Mutex::new(None),
+            #[cfg(target_os = "android")]
+            playback_lane: crate::pack_client::RequestLane::new(),
+            #[cfg(target_os = "android")]
+            voice_switch_lane: crate::pack_client::RequestLane::new(),
+            #[cfg(test)]
+            wake_count: AtomicUsize::new(0),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BridgeState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn set_wake_proxy(&self, proxy: EventLoopProxy<()>) {
+        if let Ok(mut slot) = self.wake_proxy.lock() {
+            *slot = Some(proxy);
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn audio_request_lane(&self, voice_switch: bool) -> &crate::pack_client::RequestLane {
+        if voice_switch {
+            &self.voice_switch_lane
+        } else {
+            &self.playback_lane
+        }
+    }
+
+    pub(crate) fn wake_reader(&self) {
+        #[cfg(target_os = "android")]
+        if let Ok(proxy) = self.wake_proxy.lock()
+            && let Some(proxy) = proxy.as_ref()
+        {
+            let _ = proxy.send_event(());
+        }
+        #[cfg(test)]
+        self.wake_count.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn push_audio_result(&self, message: Message) {
+        {
+            let mut state = self.lock();
+            if state.audio.replies.len() >= MAX_AUDIO_REPLIES {
+                state.audio.replies.pop_front();
+            }
+            state.audio.replies.push_back(message);
+        }
+        self.wake_reader();
+    }
+
+    pub(crate) fn publish_listening_event(&self, event: crate::listening::Event) -> bool {
+        let changed = {
+            let mut state = self.lock();
+            if state.audio.current.as_ref() == Some(&event) {
+                false
+            } else {
+                state.audio.serial = state.audio.serial.wrapping_add(1);
+                state.audio.current = Some(event);
+                true
+            }
+        };
+        if changed {
+            self.wake_reader();
+        }
+        changed
+    }
+
+    pub(crate) fn poll_audio(
+        &self,
+        last_serial: &mut u64,
+    ) -> (Option<crate::listening::Event>, Vec<Message>) {
+        let mut state = self.lock();
+        let event = if *last_serial != state.audio.serial {
+            *last_serial = state.audio.serial;
+            state.audio.current.clone()
+        } else {
+            None
+        };
+        let replies = state.audio.replies.drain(..).collect();
+        (event, replies)
+    }
+
+    pub(crate) fn set_imported(&self, name: String) {
+        self.lock().imported = Some(name);
+    }
+
+    pub(crate) fn take_imported(&self) -> Option<String> {
+        self.lock().imported.take()
+    }
+
+    pub(crate) fn set_text_result(&self, id: String, text: String) {
+        self.lock().text_result = Some((id, text));
+        self.wake_reader();
+    }
+
+    pub(crate) fn take_text_result(&self) -> Option<(String, String)> {
+        self.lock().text_result.take()
+    }
+
+    pub(crate) fn set_night_mode(&self, dark: bool) {
+        self.lock().night_mode = Some(dark);
+    }
+
+    pub(crate) fn night_mode(&self) -> Option<bool> {
+        self.lock().night_mode
+    }
+
+    pub(crate) fn set_animations_enabled(&self, enabled: bool) -> bool {
+        let changed = {
+            let mut state = self.lock();
+            let prev = state.animations_enabled;
+            state.animations_enabled = enabled;
+            prev != enabled
+        };
+        if changed {
+            self.wake_reader();
+        }
+        changed
+    }
+
+    pub(crate) fn animations_enabled(&self) -> bool {
+        self.lock().animations_enabled
+    }
+
+    pub(crate) fn set_fold_angle(&self, degrees: f32) {
+        self.lock().fold_angle = (degrees >= 0.0).then_some(degrees);
+    }
+
+    pub(crate) fn fold_angle(&self) -> Option<f32> {
+        self.lock().fold_angle
+    }
+
+    pub(crate) fn set_window_fold(&self, fold: Option<WindowFold>) -> bool {
+        let changed = {
+            let mut state = self.lock();
+            std::mem::replace(&mut state.window_fold, fold) != fold
+        };
+        if changed {
+            self.wake_reader();
+        }
+        changed
+    }
+
+    pub(crate) fn window_fold(&self) -> Option<WindowFold> {
+        self.lock().window_fold
+    }
+
+    pub(crate) fn set_can_volume(&self, enabled: bool) {
+        self.lock().can_volume = enabled;
+    }
+
+    pub(crate) fn request_volume(&self, up: bool) -> bool {
+        let mut state = self.lock();
+        if !state.can_volume {
+            return false;
+        }
+        state.volume_request = if up { 1 } else { -1 };
+        true
+    }
+
+    pub(crate) fn take_volume_request(&self) -> i32 {
+        let mut state = self.lock();
+        std::mem::replace(&mut state.volume_request, 0)
+    }
+
+    pub(crate) fn swap_can_back(&self, owns_back: bool) -> bool {
+        let mut state = self.lock();
+        std::mem::replace(&mut state.can_back, owns_back)
+    }
+
+    pub(crate) fn request_back(&self) -> bool {
+        let accepted = {
+            let mut state = self.lock();
+            if !state.can_back {
+                false
+            } else {
+                state.back_requested = true;
+                true
+            }
+        };
+        if accepted {
+            self.wake_reader();
+        }
+        accepted
+    }
+
+    pub(crate) fn take_back_requested(&self) -> bool {
+        let mut state = self.lock();
+        std::mem::replace(&mut state.back_requested, false)
+    }
+
+    pub(crate) fn swap_keep_awake(&self, keep: bool) -> bool {
+        let mut state = self.lock();
+        std::mem::replace(&mut state.keep_awake, keep)
+    }
+
+    #[cfg(test)]
+    fn wake_count(&self) -> usize {
+        self.wake_count.load(Ordering::Relaxed)
+    }
+}
+
+#[cfg(target_os = "android")]
+static BRIDGE: AndroidBridgeMailbox = AndroidBridgeMailbox::new();
+
+#[cfg(target_os = "android")]
+pub(crate) fn wake_reader() {
+    BRIDGE.wake_reader();
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn audio_result(message: Message) {
+    BRIDGE.push_audio_result(message);
+}
+
+#[cfg(target_os = "android")]
 fn fold_for(viewport: &Viewport) -> Option<ratcore::posture_layout::FoldFacts> {
-    let fold = (*WINDOW_FOLD.lock().ok()?)?;
+    let fold = BRIDGE.window_fold()?;
     let size = viewport.physical_size();
     // The window and the OEM fold callback can arrive in either order.
-    if size.width as i32 != fold.width || size.height as i32 != fold.height { return None; }
+    if size.width as i32 != fold.width || size.height as i32 != fold.height {
+        return None;
+    }
     let scale = viewport.scale_factor();
     let (start, end) = (fold.start as f32 / scale, fold.end as f32 / scale);
     if fold.vertical {
@@ -97,6 +395,10 @@ fn fold_for(viewport: &Viewport) -> Option<ratcore::posture_layout::FoldFacts> {
         ratcore::posture_layout::FoldFacts::tabletop(start, end).ok()
     }
 }
+
+#[cfg(target_os = "android")]
+mod platform {
+    use super::*;
 
 struct AppData {
     window: Arc<Window>,
@@ -269,7 +571,7 @@ impl Runner {
         };
         self.stop_motion();
         let style = self.app.library.settings.turn_animation;
-        if ANIMATIONS_ENABLED.load(Ordering::Relaxed) && !self.dirty && self.app.is_reading()
+        if BRIDGE.animations_enabled() && !self.dirty && self.app.is_reading()
             && !self.app.listening.pick && let Some(data) = &mut self.data
             && let Some(motion) = Motion::new(style, forward, fraction, true, true)
         {
@@ -335,14 +637,7 @@ impl Runner {
     }
 
     fn poll_audio(&mut self) {
-        let (event, replies) = {
-            let Ok(mut audio) = AUDIO.lock() else { return };
-            let event = if self.audio_serial != audio.serial {
-                self.audio_serial = audio.serial;
-                audio.current.clone()
-            } else { None };
-            (event, std::mem::take(&mut audio.replies))
-        };
+        let (event, replies) = BRIDGE.poll_audio(&mut self.audio_serial);
         if event.is_some() || !replies.is_empty() {
             if let Some(event) = event {
                 // Word updates on the same spread should not interrupt a turn.
@@ -491,10 +786,10 @@ impl Runner {
         self.sync_navigation_appearance();
         self.sync_audio_timeline();
         let keep = self.app.keep_awake_enabled();
-        if KEEP_AWAKE.swap(keep, Ordering::Relaxed) != keep {
+        if BRIDGE.swap_keep_awake(keep) != keep {
             self.set_keep_awake(keep);
         }
-        CAN_VOLUME.store(self.app.volume_keys(), Ordering::Relaxed);
+        BRIDGE.set_can_volume(self.app.volume_keys());
     }
 
     fn sync_audio_timeline(&mut self) {
@@ -531,7 +826,7 @@ impl Runner {
 
     fn sync_reader_back(&self, refresh: bool) {
         let owns_back = self.app.can_go_back();
-        if CAN_BACK.swap(owns_back, Ordering::Relaxed) == owns_back && !refresh {
+        if BRIDGE.swap_can_back(owns_back) == owns_back && !refresh {
             return;
         }
         let Ok(vm) = (unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) }) else {
@@ -571,18 +866,16 @@ impl Runner {
     }
 
     fn poll_night_mode(&mut self) {
-        let value = NIGHT_MODE.load(Ordering::Relaxed);
-        if value >= 0 {
-            let dark = value == 1;
-            if self.night_mode != Some(dark) {
-                self.night_mode = Some(dark);
-                self.dispatch(Message::SystemDark(dark));
-            }
+        if let Some(dark) = BRIDGE.night_mode()
+            && self.night_mode != Some(dark)
+        {
+            self.night_mode = Some(dark);
+            self.dispatch(Message::SystemDark(dark));
         }
     }
 
     fn poll_fold_angle(&mut self) {
-        let value = FOLD_ANGLE.lock().ok().and_then(|angle| *angle);
+        let value = BRIDGE.fold_angle();
         let changed = match (self.fold_angle, value) {
             (Some(old), Some(new)) => (old - new).abs() >= 0.5,
             (None, None) => false,
@@ -611,7 +904,7 @@ impl Runner {
     }
 
     fn poll_volume(&mut self) {
-        let request = VOLUME_REQUEST.swap(0, Ordering::Relaxed);
+        let request = BRIDGE.take_volume_request();
         if request != 0 && self.app.volume_keys() {
             let forward = if self.app.volume_reversed() {
                 request > 0
@@ -623,13 +916,13 @@ impl Runner {
     }
 
     fn poll_text(&mut self) {
-        if let Some((id, text)) = take_text_result() {
+        if let Some((id, text)) = BRIDGE.take_text_result() {
             self.dispatch(Message::TextResult(id, text));
         }
     }
 
     fn poll_import(&mut self) {
-        if let Some(file) = take_imported() {
+        if let Some(file) = BRIDGE.take_imported() {
             self.app.rescan();
             self.dispatch(Message::Open(file));
         }
@@ -642,7 +935,7 @@ impl Runner {
     }
 
     fn poll_back(&mut self) {
-        if BACK_REQUESTED.swap(false, Ordering::Relaxed) {
+        if BRIDGE.take_back_requested() {
             self.dispatch(Message::Back);
         }
     }
@@ -788,7 +1081,7 @@ impl Runner {
         self.poll_fold_angle();
         self.poll_volume();
         self.sync_system_flags();
-        if !ANIMATIONS_ENABLED.load(Ordering::Relaxed)
+        if !BRIDGE.animations_enabled()
             && (self.motion.is_some() || self.touch.as_ref().is_some_and(|touch| touch.slide.is_some()))
         {
             self.stop_motion();
@@ -867,7 +1160,7 @@ impl ApplicationHandler for Runner {
         self.poll_sync();
         self.poll_audio();
         self.poll_text();
-        if !ANIMATIONS_ENABLED.load(Ordering::Relaxed)
+        if !BRIDGE.animations_enabled()
             && (self.motion.is_some() || self.touch.as_ref().is_some_and(|touch| touch.slide.is_some()))
             && let Some(data) = &self.data
         {
@@ -920,7 +1213,7 @@ impl ApplicationHandler for Runner {
             let position = conversion::cursor_position(location, data.viewport.scale_factor());
             let reading = self.app.is_reading();
             let sliding = self.app.library.settings.turn_animation == TurnAnimation::Slide
-                && ANIMATIONS_ENABLED.load(Ordering::Relaxed);
+                && BRIDGE.animations_enabled();
             match touch.phase {
                 TouchPhase::Started if self.touch.is_none() => {
                     if self.motion.take().is_some() { data.window.request_redraw(); }
@@ -1247,9 +1540,7 @@ pub fn android_main(android_app: AndroidApp) {
         .with_android_app(android_app)
         .build()
         .expect("create Android event loop");
-    if let Ok(mut proxy) = READER_WAKE.lock() {
-        *proxy = Some(event_loop.create_proxy());
-    }
+    BRIDGE.set_wake_proxy(event_loop.create_proxy());
     let mut runner = Runner::new(root, app_for_runner);
     event_loop
         .run_app(&mut runner)
@@ -1267,14 +1558,14 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeNightMode(
     _class: JClass,
     dark: jboolean,
 ) {
-    NIGHT_MODE.store(if dark != 0 { 1 } else { 0 }, Ordering::Relaxed);
+    BRIDGE.set_night_mode(dark != 0);
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeAnimationsEnabled(
     _env: JNIEnv, _class: JClass, enabled: jboolean,
 ) {
-    if ANIMATIONS_ENABLED.swap(enabled != 0, Ordering::Relaxed) != (enabled != 0) { wake_reader(); }
+    BRIDGE.set_animations_enabled(enabled != 0);
 }
 
 #[unsafe(no_mangle)]
@@ -1283,23 +1574,15 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeFoldAngle(
     _class: JClass,
     degrees: jfloat,
 ) {
-    if let Ok(mut slot) = FOLD_ANGLE.lock() {
-        *slot = (degrees >= 0.0).then_some(degrees);
-    }
+    BRIDGE.set_fold_angle(degrees);
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeWindowFold(
     _env: JNIEnv, _class: JClass, width: jint, height: jint, vertical: jboolean, start: jint, end: jint,
 ) {
-    let vertical = vertical != 0;
-    let limit = if vertical { width } else { height };
-    let fold = (width > 0 && height > 0 && start > 0 && end >= start && end < limit)
-        .then_some(WindowFold { width, height, vertical, start, end });
-    let changed = if let Ok(mut last) = WINDOW_FOLD.lock() {
-        std::mem::replace(&mut *last, fold) != fold
-    } else { false };
-    if changed { wake_reader(); }
+    let fold = WindowFold::from_metrics(width, height, vertical != 0, start, end);
+    BRIDGE.set_window_fold(fold);
 }
 
 #[unsafe(no_mangle)]
@@ -1308,11 +1591,7 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeVolume(
     _class: JClass,
     up: jboolean,
 ) -> jboolean {
-    if !CAN_VOLUME.load(Ordering::Relaxed) {
-        return jboolean::from(false);
-    }
-    VOLUME_REQUEST.store(if up != 0 { 1 } else { -1 }, Ordering::Relaxed);
-    jboolean::from(true)
+    jboolean::from(BRIDGE.request_volume(up != 0))
 }
 
 #[unsafe(no_mangle)]
@@ -1320,12 +1599,7 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeBack(
     _env: JNIEnv,
     _class: JClass,
 ) -> jboolean {
-    if !CAN_BACK.load(Ordering::Relaxed) {
-        return jboolean::from(false);
-    }
-    BACK_REQUESTED.store(true, Ordering::Relaxed);
-    wake_reader();
-    jboolean::from(true)
+    jboolean::from(BRIDGE.request_back())
 }
 
 #[unsafe(no_mangle)]
@@ -1349,10 +1623,7 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeTextResult
 ) {
     let id: String = env.get_string(&id).map(Into::into).unwrap_or_default();
     let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
-    if let Ok(mut slot) = TEXT_RESULT.lock() {
-        *slot = Some((id, text));
-    }
-    wake_reader();
+    BRIDGE.set_text_result(id, text);
 }
 
 #[unsafe(no_mangle)]
@@ -1363,17 +1634,12 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeImported(
 ) {
     let path: String = env.get_string(&path).map(Into::into).unwrap_or_default();
     if let Some(name) = Path::new(&path).file_name().and_then(|name| name.to_str()) {
-        if let Ok(mut slot) = IMPORTED.lock() {
-            *slot = Some(name.to_string());
-        }
+        BRIDGE.set_imported(name.to_string());
     }
 }
 
 fn audio_request_lane(voice_switch: jboolean) -> &'static crate::pack_client::RequestLane {
-    use crate::pack_client::RequestLane;
-    static PLAYBACK: RequestLane = RequestLane::new();
-    static VOICE_SWITCH: RequestLane = RequestLane::new();
-    if voice_switch != 0 { &VOICE_SWITCH } else { &PLAYBACK }
+    BRIDGE.audio_request_lane(voice_switch != 0)
 }
 
 #[unsafe(no_mangle)]
@@ -1437,12 +1703,7 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeListeningE
 ) {
     let Ok(update) = env.get_string(&update).map(String::from) else { return };
     let Ok(event) = serde_json::from_str(&update) else { return };
-    if let Ok(mut audio) = AUDIO.lock() {
-        if audio.current.as_ref() == Some(&event) { return }
-        audio.serial = audio.serial.wrapping_add(1);
-        audio.current = Some(event);
-    }
-    wake_reader();
+    BRIDGE.publish_listening_event(event);
 }
 
 #[unsafe(no_mangle)]
@@ -1583,5 +1844,115 @@ fn load_reader_fonts() {
         .expect("font system");
     for font in fonts {
         system.load_font(Cow::Borrowed(font));
+    }
+}
+} // mod platform
+
+#[cfg(target_os = "android")]
+pub use platform::*;
+
+#[cfg(test)]
+mod tests {
+    use super::{AndroidBridgeMailbox, MAX_AUDIO_REPLIES, WindowFold};
+    use crate::Message;
+    use crate::listening::{Event, Playback};
+
+    #[test]
+    fn mailbox_consolidates_latest_wins_slots_and_wakes_only_on_meaningful_changes() {
+        let mailbox = AndroidBridgeMailbox::new();
+
+        // Imported & text result are latest-wins one-shot slots.
+        mailbox.set_imported("first.epub".into());
+        mailbox.set_imported("second.epub".into());
+        assert_eq!(mailbox.take_imported(), Some("second.epub".into()));
+        assert_eq!(mailbox.take_imported(), None);
+
+        let before = mailbox.wake_count();
+        mailbox.set_text_result("search".into(), "old".into());
+        mailbox.set_text_result("search".into(), "new".into());
+        assert_eq!(mailbox.wake_count(), before + 2);
+        assert_eq!(
+            mailbox.take_text_result(),
+            Some(("search".into(), "new".into()))
+        );
+        assert_eq!(mailbox.take_text_result(), None);
+
+        // Night mode and fold angle are latest-wins.
+        assert_eq!(mailbox.night_mode(), None);
+        mailbox.set_night_mode(true);
+        assert_eq!(mailbox.night_mode(), Some(true));
+        mailbox.set_fold_angle(-1.0);
+        assert_eq!(mailbox.fold_angle(), None);
+        mailbox.set_fold_angle(135.0);
+        assert_eq!(mailbox.fold_angle(), Some(135.0));
+
+        // Animations enabled & window fold wake only when value changes.
+        assert!(mailbox.animations_enabled());
+        let before = mailbox.wake_count();
+        assert!(!mailbox.set_animations_enabled(true));
+        assert_eq!(mailbox.wake_count(), before);
+        assert!(mailbox.set_animations_enabled(false));
+        assert_eq!(mailbox.wake_count(), before + 1);
+        assert!(!mailbox.animations_enabled());
+
+        let fold = WindowFold::from_metrics(2000, 1800, true, 990, 1010).expect("valid fold");
+        assert!(WindowFold::from_metrics(2000, 1800, true, 0, 100).is_none());
+        let before = mailbox.wake_count();
+        assert!(mailbox.set_window_fold(Some(fold)));
+        assert!(!mailbox.set_window_fold(Some(fold)));
+        assert_eq!(mailbox.wake_count(), before + 1);
+        assert_eq!(mailbox.window_fold(), Some(fold));
+
+        // Back, volume, and keep-awake flags gate requests cleanly.
+        assert!(!mailbox.request_back());
+        assert!(!mailbox.take_back_requested());
+        assert!(!mailbox.swap_can_back(true));
+        assert!(mailbox.request_back());
+        assert!(mailbox.take_back_requested());
+        assert!(!mailbox.take_back_requested());
+
+        assert!(!mailbox.request_volume(true));
+        mailbox.set_can_volume(true);
+        assert!(mailbox.request_volume(true));
+        assert!(mailbox.request_volume(false));
+        assert_eq!(mailbox.take_volume_request(), -1);
+        assert_eq!(mailbox.take_volume_request(), 0);
+
+        assert!(!mailbox.swap_keep_awake(true));
+        assert!(mailbox.swap_keep_awake(true));
+    }
+
+    #[test]
+    fn mailbox_dedupes_listening_events_and_bounds_audio_reply_queue() {
+        let mailbox = AndroidBridgeMailbox::new();
+        let mut serial = 0;
+
+        let event = Event {
+            state: Playback::Playing,
+            file: "sample.epub".into(),
+            ..Event::default()
+        };
+        let before = mailbox.wake_count();
+        assert!(mailbox.publish_listening_event(event.clone()));
+        // Duplicate listening event does not bump serial or wake again.
+        assert!(!mailbox.publish_listening_event(event.clone()));
+        assert_eq!(mailbox.wake_count(), before + 1);
+
+        let (polled, replies) = mailbox.poll_audio(&mut serial);
+        assert_eq!(polled, Some(event));
+        assert!(replies.is_empty());
+        assert_eq!(serial, 1);
+        assert_eq!(mailbox.poll_audio(&mut serial).0, None);
+
+        // Overflowing the bounded reply queue evicts oldest entries while keeping latest.
+        for idx in 0..(MAX_AUDIO_REPLIES + 10) {
+            mailbox.push_audio_result(Message::Open(format!("book-{idx}.epub")));
+        }
+        let (_, drained) = mailbox.poll_audio(&mut serial);
+        assert_eq!(drained.len(), MAX_AUDIO_REPLIES);
+        assert!(matches!(&drained[0], Message::Open(name) if name == "book-10.epub"));
+        assert!(
+            matches!(drained.last(), Some(Message::Open(name)) if name == &format!("book-{}.epub", MAX_AUDIO_REPLIES + 9))
+        );
     }
 }
