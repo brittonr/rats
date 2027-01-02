@@ -22,9 +22,8 @@ pub mod sh;
 pub mod sort;
 pub mod wgsl;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, Condvar, Mutex};
 
 use iced::wgpu;
 use iced::wgpu::util::DeviceExt;
@@ -140,7 +139,10 @@ fn pack_gaussians(
 ) {
     let indices = order.and_then(SortOrder::indices);
     let visit = |buffers: &mut SplatBuffers, gaussian: &splat_core::Gaussian| {
-        if !gaussian.opacity.is_finite() || gaussian.opacity <= 0.0 {
+        if !gaussian.opacity.is_finite()
+            || gaussian.opacity.clamp(0.0, 1.0) < (1.0 / 255.0)
+            || !gaussian.color.iter().all(|value| value.is_finite())
+        {
             buffers.stats.gaussians_skipped = buffers.stats.gaussians_skipped.saturating_add(1);
             return;
         }
@@ -163,7 +165,7 @@ fn pack_gaussians(
             ];
             let rest = higher.shade_capped(direction, SH_MAX_DEGREE);
             for channel in 0..3 {
-                colour[channel] += rest[channel];
+                colour[channel] = (colour[channel] + rest[channel]).clamp(0.0, 1.0);
             }
         }
         buffers.gaussians.extend_from_slice(&[
@@ -185,7 +187,9 @@ fn pack_gaussians(
     };
     match indices {
         Some(indices) => {
-            for index in indices {
+            // `splat_core::sort_scene` returns front-to-back indices; GPU
+            // `ALPHA_BLENDING` (Porter-Duff SrcOver) composites back to front.
+            for index in indices.iter().rev() {
                 if let Some(gaussian) = items.get(*index as usize) {
                     visit(buffers, gaussian);
                 }
@@ -210,6 +214,15 @@ fn pack_soft_triangles(
 ) {
     let indices = order.and_then(SortOrder::indices);
     let visit = |buffers: &mut SplatBuffers, triangle: &splat_core::SoftTriangle| {
+        if !triangle.opacity.is_finite()
+            || !triangle.sigma.is_finite()
+            || !triangle.color.iter().all(|value| value.is_finite())
+            || triangle.opacity.clamp(0.0, 1.0) < (1.0 / 255.0)
+        {
+            buffers.stats.soft_triangles_skipped =
+                buffers.stats.soft_triangles_skipped.saturating_add(1);
+            return;
+        }
         let mut projected = [[0.0_f32; 2]; 3];
         for (slot, vertex) in triangle.vertices.iter().enumerate() {
             let Some(point) = camera.project(*vertex, width, height) else {
@@ -243,7 +256,7 @@ fn pack_soft_triangles(
             ];
             let rest = higher.shade_capped(direction, SH_MAX_DEGREE);
             for channel in 0..3 {
-                colour[channel] += rest[channel];
+                colour[channel] = (colour[channel] + rest[channel]).clamp(0.0, 1.0);
             }
         }
         let phi_incenter = edges.phi_incenter;
@@ -257,7 +270,7 @@ fn pack_soft_triangles(
                 colour[2],
                 triangle.opacity.clamp(0.0, 1.0),
             ],
-            sigma: triangle.sigma,
+            sigma: triangle.sigma.clamp(0.0, 64.0),
             width,
             height,
         };
@@ -266,7 +279,9 @@ fn pack_soft_triangles(
     };
     match indices {
         Some(indices) => {
-            for index in indices {
+            // `splat_core::sort_scene` returns front-to-back indices; GPU
+            // `ALPHA_BLENDING` (Porter-Duff SrcOver) composites back to front.
+            for index in indices.iter().rev() {
                 if let Some(triangle) = items.get(*index as usize) {
                     visit(buffers, triangle);
                 }
@@ -332,8 +347,8 @@ fn edge_lines(points: [[f32; 2]; 3]) -> Option<EdgeLines> {
         phi_incenter = phi_incenter.max(distance);
     }
     // Each line is oriented so inside is negative, so phi_incenter must be
-    // negative for a valid triangle.
-    if !phi_incenter.is_finite() || phi_incenter >= -1.0e-4 {
+    // negative for a valid triangle, matching `SoftTriangleWindow::new`.
+    if !phi_incenter.is_finite() || phi_incenter >= -1.0e-6 {
         return None;
     }
     Some(EdgeLines {
@@ -365,9 +380,7 @@ impl SoftTriangleRecord {
             }
             buffers.soft_triangles.push(self.phi_incenter);
             buffers.soft_triangles.extend_from_slice(&self.colour);
-            buffers
-                .soft_triangles
-                .extend_from_slice(&[self.sigma.max(1.0e-3), 1.0]);
+            buffers.soft_triangles.extend_from_slice(&[self.sigma, 1.0]);
         }
     }
 }
@@ -439,7 +452,7 @@ impl Globals {
         values[4] = 2.0 * basis.focal / width as f32;
         values[5] = 2.0 * basis.focal / height as f32;
         let span = basis.far - basis.near;
-        if !(span > 0.0) {
+        if !span.is_finite() || span <= 0.0 {
             return None;
         }
         values[8] = basis.far / span;
@@ -626,54 +639,54 @@ impl SplatPipeline {
         if self.viewport.0 == 0 || self.viewport.1 == 0 {
             return;
         }
-        if stats.mesh_indices > 0 {
-            if let (Some(vertices), Some(indices), Some(depth)) = (
+        if stats.mesh_indices > 0
+            && let (Some(vertices), Some(indices), Some(depth)) = (
                 &self.mesh_vertex_buffer,
                 &self.mesh_index_buffer,
                 &self.depth_view,
-            ) {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("splat mesh pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: target,
-                        resolve_target: None,
-                        depth_slice: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: depth,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Store,
-                        }),
-                        stencil_ops: None,
+            )
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("splat mesh pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
                     }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                });
-                pass.set_viewport(
-                    0.0,
-                    0.0,
-                    self.viewport.0 as f32,
-                    self.viewport.1 as f32,
-                    0.0,
-                    1.0,
-                );
-                pass.set_scissor_rect(
-                    clip_bounds.x,
-                    clip_bounds.y,
-                    clip_bounds.width.max(1),
-                    clip_bounds.height.max(1),
-                );
-                pass.set_pipeline(&self.mesh_pipeline);
-                pass.set_bind_group(0, &self.bind_group, &[]);
-                pass.set_vertex_buffer(0, vertices.slice(..));
-                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..stats.mesh_indices, 0, 0..1);
-            }
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_viewport(
+                0.0,
+                0.0,
+                self.viewport.0 as f32,
+                self.viewport.1 as f32,
+                0.0,
+                1.0,
+            );
+            pass.set_scissor_rect(
+                clip_bounds.x,
+                clip_bounds.y,
+                clip_bounds.width.max(1),
+                clip_bounds.height.max(1),
+            );
+            pass.set_pipeline(&self.mesh_pipeline);
+            pass.set_bind_group(0, &self.bind_group, &[]);
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..stats.mesh_indices, 0, 0..1);
         }
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("splat blended pass"),
@@ -705,19 +718,19 @@ impl SplatPipeline {
             clip_bounds.height.max(1),
         );
         pass.set_bind_group(0, &self.bind_group, &[]);
-        if stats.soft_triangles > 0 {
-            if let Some(buffer) = &self.soft_buffer {
-                pass.set_pipeline(&self.soft_pipeline);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..stats.soft_triangles * 3, 0..1);
-            }
+        if stats.soft_triangles > 0
+            && let Some(buffer) = &self.soft_buffer
+        {
+            pass.set_pipeline(&self.soft_pipeline);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..stats.soft_triangles * 3, 0..1);
         }
-        if stats.gaussians > 0 {
-            if let Some(buffer) = &self.gaussian_buffer {
-                pass.set_pipeline(&self.gaussian_pipeline);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..6, 0..stats.gaussians);
-            }
+        if stats.gaussians > 0
+            && let Some(buffer) = &self.gaussian_buffer
+        {
+            pass.set_pipeline(&self.gaussian_pipeline);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..6, 0..stats.gaussians);
         }
     }
 }
@@ -1008,13 +1021,23 @@ impl Primitive for SplatPrimitive {
     }
 }
 
-/// A background worker that sorts one camera revision at a time.
+/// Bounded single-slot latest-wins mailbox shared between [`SortWorker`] and
+/// its background actor thread.
+#[derive(Default)]
+struct SortMailbox {
+    pending: Option<(u64, Vec<u16>)>,
+    result: Option<(u64, Vec<u32>, u64)>,
+    shutdown: bool,
+}
+
+/// A background actor that sorts the latest camera revision on a single-slot
+/// latest-wins mailbox.
 ///
-/// Jobs and results cross thread boundaries; the UI thread only pays the send
-/// and the receive. Dropping the worker terminates and joins it.
+/// Rapid camera orbits overwrite the pending slot rather than queuing unbounded
+/// key buffers. Dropping the worker signals shutdown, drops pending work, and
+/// joins the thread cleanly.
 pub struct SortWorker {
-    sender: mpsc::Sender<Vec<u16>>,
-    receiver: mpsc::Receiver<(u64, Vec<u32>, u64)>,
+    mailbox: Arc<(Mutex<SortMailbox>, Condvar)>,
     handle: Option<std::thread::JoinHandle<()>>,
     next_epoch: u64,
 }
@@ -1028,48 +1051,106 @@ impl std::fmt::Debug for SortWorker {
 }
 
 impl SortWorker {
-    /// Starts the worker thread.
+    /// Starts the worker actor thread.
     #[must_use]
     pub fn new() -> Self {
-        let (job_sender, job_receiver) = mpsc::channel::<Vec<u16>>();
-        let (result_sender, result_receiver) = mpsc::channel::<(u64, Vec<u32>, u64)>();
+        let mailbox = Arc::new((Mutex::new(SortMailbox::default()), Condvar::new()));
+        let actor_mailbox = Arc::clone(&mailbox);
         let handle = std::thread::Builder::new()
             .name("iced-splat-sort".to_string())
-            .spawn(move || {
-                let mut epoch = 0_u64;
-                while let Ok(keys) = job_receiver.recv() {
-                    epoch = epoch.wrapping_add(1);
-                    let start = std::time::Instant::now();
-                    let order = splat_core::radix_sort(&keys);
-                    let micros = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX);
-                    if result_sender.send((epoch, order, micros)).is_err() {
-                        break;
-                    }
-                }
-            })
+            .spawn(move || sort_worker_loop(&actor_mailbox))
             .ok();
         Self {
-            sender: job_sender,
-            receiver: result_receiver,
+            mailbox,
             handle,
             next_epoch: 0,
         }
     }
 
-    /// Posts quantized depth keys; returns the epoch assigned to the job.
+    /// Posts quantized depth keys to the latest-wins mailbox; returns the
+    /// monotonically increasing epoch assigned to the job.
     ///
-    /// Never blocks on the sort itself.
+    /// Overwrites any unstarted pending keys so rapid bursts stay O(1) in
+    /// memory, and never blocks on the sort itself.
     pub fn submit(&mut self, keys: Vec<u16>) -> u64 {
-        self.next_epoch = self.next_epoch.wrapping_add(1);
-        let epoch = self.next_epoch;
-        let _ = self.sender.send(keys);
+        let next = self.next_epoch.wrapping_add(1);
+        let epoch = if next == 0 { 1 } else { next };
+        self.next_epoch = epoch;
+        let (lock, wake) = &*self.mailbox;
+        let mut guard = match lock.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.pending = Some((epoch, keys));
+        if guard
+            .result
+            .as_ref()
+            .is_some_and(|(done_epoch, _, _)| *done_epoch < epoch)
+        {
+            guard.result = None;
+        }
+        wake.notify_one();
         epoch
     }
 
-    /// Takes a finished order without blocking.
+    /// Takes the latest finished order without blocking.
     #[must_use]
     pub fn try_recv(&mut self) -> Option<(u64, Vec<u32>, u64)> {
-        self.receiver.try_recv().ok()
+        let (lock, _) = &*self.mailbox;
+        let mut guard = match lock.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.result.take()
+    }
+}
+
+fn sort_worker_loop(mailbox: &(Mutex<SortMailbox>, Condvar)) {
+    let (lock, wake) = mailbox;
+    loop {
+        let (epoch, keys) = {
+            let mut guard = match lock.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            loop {
+                if guard.shutdown {
+                    return;
+                }
+                if let Some(job) = guard.pending.take() {
+                    break job;
+                }
+                guard = match wake.wait(guard) {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+            }
+        };
+        #[cfg(feature = "tracing")]
+        let _span = tracing::info_span!(
+            "iced.sort_worker",
+            component = "iced-splat",
+            epoch,
+            primitives = keys.len() as u64
+        )
+        .entered();
+        let start = std::time::Instant::now();
+        let order = splat_core::radix_sort(&keys);
+        let micros = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX);
+        let mut guard = match lock.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if guard.shutdown {
+            return;
+        }
+        let superseded = guard
+            .pending
+            .as_ref()
+            .is_some_and(|(pending_epoch, _)| *pending_epoch > epoch);
+        if !superseded {
+            guard.result = Some((epoch, order, micros));
+        }
     }
 }
 
@@ -1081,11 +1162,17 @@ impl Default for SortWorker {
 
 impl Drop for SortWorker {
     fn drop(&mut self) {
-        // Replacing the sender drops the old one; the worker's `recv` then
-        // returns an error and the thread ends.
-        let (sender, receiver) = mpsc::channel::<Vec<u16>>();
-        drop(receiver);
-        self.sender = sender;
+        {
+            let (lock, wake) = &*self.mailbox;
+            let mut guard = match lock.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.shutdown = true;
+            guard.pending = None;
+            guard.result = None;
+            wake.notify_all();
+        }
         if let Some(handle) = self.handle.take() {
             let _ = handle.join();
         }
@@ -1282,10 +1369,9 @@ impl SplatRenderer {
             .sets()
             .iter()
             .position(|set| matches!(set, PrimitiveSet::Gaussians(_)))
+            && let Some(order_slot) = self.orders.get_mut(slot)
         {
-            if let Some(order_slot) = self.orders.get_mut(slot) {
-                *order_slot = SortOrder::Radix(order);
-            }
+            *order_slot = SortOrder::Radix(order);
         }
         self.pack()
     }
@@ -1443,4 +1529,181 @@ impl<Message: 'static> Program<Message> for SplatProgram<Message> {
 #[must_use]
 pub const fn gpu_path() -> &'static str {
     "wgpu-27"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use splat_core::{Gaussian, SoftTriangle, Viewport as CoreViewport, fixture};
+
+    #[test]
+    fn sort_worker_coalesces_rapid_bursts_to_latest_epoch_and_drops_cleanly() {
+        let mut worker = SortWorker::new();
+        let mut final_epoch = 0_u64;
+        let mut final_keys = Vec::new();
+        for burst in 0..64_u16 {
+            let keys: Vec<u16> = (0..16_384_u32)
+                .map(|i| ((i.wrapping_mul(2_654_435_761) ^ u32::from(burst)) & 0xffff) as u16)
+                .collect();
+            final_epoch = worker.submit(keys.clone());
+            final_keys = keys;
+        }
+        assert_eq!(final_epoch, 64);
+        let expected = splat_core::radix_sort(&final_keys);
+        let mut received = None;
+        for _ in 0..500 {
+            if let Some((epoch, order, _micros)) = worker.try_recv()
+                && epoch == final_epoch
+            {
+                received = Some(order);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(
+            received.expect("latest epoch must arrive after burst"),
+            expected
+        );
+        // Submit one more job and drop immediately to verify clean shutdown without hanging.
+        let _ = worker.submit(vec![10, 5, 1, 9]);
+        drop(worker);
+    }
+
+    #[test]
+    fn splat_buffers_packs_gaussians_and_soft_triangles_back_to_front() {
+        let camera = Camera::look_at([0.0, 0.0, 4.0], [0.0, 0.0, 0.0]);
+        let near_gaussian = Gaussian {
+            position: [0.0, 0.0, 1.0],
+            scale: [0.2; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 0.9,
+            color: [1.0, 0.0, 0.0],
+            higher_sh: None,
+        };
+        let far_gaussian = Gaussian {
+            position: [0.0, 0.0, -1.0],
+            scale: [0.2; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 0.9,
+            color: [0.0, 0.0, 1.0],
+            higher_sh: None,
+        };
+        let g_scene =
+            SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![near_gaussian, far_gaussian]));
+        let g_sorted = splat_core::sort_scene(&g_scene, &camera).expect("sorts");
+        let g_buffers =
+            SplatBuffers::build(&g_scene, &camera, 64, 64, Some(g_sorted.orders())).expect("packs");
+        assert_eq!(g_buffers.stats.gaussians, 2);
+        // Instance 0 must be the far (blue) Gaussian; instance 1 must be the near (red) Gaussian.
+        assert_eq!(g_buffers.gaussians[8], 0.0);
+        assert_eq!(g_buffers.gaussians[10], 1.0);
+        assert_eq!(g_buffers.gaussians[GAUSSIAN_STRIDE_FLOATS + 8], 1.0);
+        assert_eq!(g_buffers.gaussians[GAUSSIAN_STRIDE_FLOATS + 10], 0.0);
+
+        let near_tri = SoftTriangle {
+            vertices: [[-0.5, -0.5, 1.0], [0.5, -0.5, 1.0], [0.0, 0.5, 1.0]],
+            sigma: 1.0,
+            opacity: 0.8,
+            color: [1.0, 0.0, 0.0],
+            higher_sh: None,
+        };
+        let far_tri = SoftTriangle {
+            vertices: [[-0.5, -0.5, -1.0], [0.5, -0.5, -1.0], [0.0, 0.5, -1.0]],
+            sigma: 1.0,
+            opacity: 0.8,
+            color: [0.0, 1.0, 0.0],
+            higher_sh: None,
+        };
+        let t_scene =
+            SplatScene::new().with_set(PrimitiveSet::SoftTriangles(vec![near_tri, far_tri]));
+        let t_sorted = splat_core::sort_scene(&t_scene, &camera).expect("sorts");
+        let t_buffers =
+            SplatBuffers::build(&t_scene, &camera, 64, 64, Some(t_sorted.orders())).expect("packs");
+        assert_eq!(t_buffers.stats.soft_triangles, 2);
+        // Triangle 0 (first 3 vertices) must be far (green); triangle 1 must be near (red).
+        // Colour starts at offset 13 within each 19-float soft-triangle vertex.
+        assert_eq!(t_buffers.soft_triangles[13], 0.0);
+        assert_eq!(t_buffers.soft_triangles[14], 1.0);
+        let second_tri_base = 3 * SOFT_TRIANGLE_STRIDE_FLOATS;
+        assert_eq!(t_buffers.soft_triangles[second_tri_base + 13], 1.0);
+        assert_eq!(t_buffers.soft_triangles[second_tri_base + 14], 0.0);
+    }
+
+    #[test]
+    fn soft_triangle_wgsl_blending_matches_cpu_raster() {
+        let width = 64_u32;
+        let height = 64_u32;
+        let scene = fixture::soft_triangle_cloud(11, 24);
+        let camera = Camera::look_at([0.0, 0.0, 3.4], [0.0, 0.0, 0.0]);
+        let sorted = splat_core::sort_scene(&scene, &camera).expect("sorts");
+        let buffers = SplatBuffers::build(&scene, &camera, width, height, Some(sorted.orders()))
+            .expect("packs");
+        let cpu = splat_core::render_scene(
+            &scene,
+            &camera,
+            CoreViewport::new(width, height),
+            &RenderOptions::default(),
+        )
+        .expect("cpu raster");
+
+        // Software execution of `SOFT_TRIANGLE_WGSL::fs_main` + `wgpu::BlendState::ALPHA_BLENDING`.
+        let mut dst = vec![[0.0_f32; 4]; (width * height) as usize];
+        for tri in buffers
+            .soft_triangles
+            .chunks_exact(3 * SOFT_TRIANGLE_STRIDE_FLOATS)
+        {
+            let v0 = &tri[0..SOFT_TRIANGLE_STRIDE_FLOATS];
+            let edge0 = [v0[3], v0[4], v0[5]];
+            let edge1 = [v0[6], v0[7], v0[8]];
+            let edge2 = [v0[9], v0[10], v0[11]];
+            let phi_incenter = v0[12];
+            let color = [v0[13], v0[14], v0[15], v0[16]];
+            let sigma = v0[17];
+            let opacity_scale = v0[18];
+            for y in 0..height {
+                for x in 0..width {
+                    let px = x as f32 + 0.5;
+                    let py = y as f32 + 0.5;
+                    let d0 = edge0[0] * px + edge0[1] * py + edge0[2];
+                    let d1 = edge1[0] * px + edge1[1] * py + edge1[2];
+                    let d2 = edge2[0] * px + edge2[1] * py + edge2[2];
+                    let phi = d0.max(d1).max(d2);
+                    if phi >= 0.0 || phi_incenter >= 0.0 {
+                        continue;
+                    }
+                    let coverage = (phi / phi_incenter).clamp(0.0, 1.0);
+                    let intensity = if sigma <= 0.0 {
+                        1.0
+                    } else {
+                        coverage.powf(sigma)
+                    };
+                    let alpha = color[3] * opacity_scale * intensity;
+                    if alpha < (1.0 / 255.0) {
+                        continue;
+                    }
+                    let pixel = &mut dst[(y * width + x) as usize];
+                    let inv_a = 1.0 - alpha;
+                    pixel[0] = color[0] * alpha + pixel[0] * inv_a;
+                    pixel[1] = color[1] * alpha + pixel[1] * inv_a;
+                    pixel[2] = color[2] * alpha + pixel[2] * inv_a;
+                    pixel[3] = alpha + pixel[3] * inv_a;
+                }
+            }
+        }
+        let simulated: Vec<u8> = dst
+            .iter()
+            .flat_map(|p| p.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5).floor() as u8))
+            .collect();
+        let total_diff: u64 = cpu
+            .as_raw()
+            .iter()
+            .zip(&simulated)
+            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .sum();
+        let mae = total_diff as f32 / cpu.as_raw().len() as f32;
+        assert!(
+            mae < 0.5,
+            "back-to-front WGSL soft-triangle parity MAE {mae:.4}/255 exceeded 0.5/255"
+        );
+    }
 }

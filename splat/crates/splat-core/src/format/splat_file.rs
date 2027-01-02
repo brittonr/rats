@@ -16,7 +16,7 @@ const FORMAT: &str = "splat";
 pub(crate) const RECORD_BYTES: usize = 32;
 
 pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, SplatError> {
-    if bytes.len() % RECORD_BYTES != 0 {
+    if !bytes.len().is_multiple_of(RECORD_BYTES) {
         return Err(SplatError::Malformed {
             format: FORMAT,
             detail: format!(
@@ -26,6 +26,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
         });
     }
     let count = bytes.len() / RECORD_BYTES;
+    debug_assert_eq!(bytes.len() % RECORD_BYTES, 0);
     if count as u64 > limits.max_primitives {
         return Err(SplatError::PrimitiveBudgetExceeded {
             count: count as u64,
@@ -49,7 +50,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             || !scale.iter().all(|value| value.is_finite() && *value > 0.0)
         {
             return Err(SplatError::NonFinite {
-                index: index as u32,
+                index: u32::try_from(index).unwrap_or(u32::MAX),
             });
         }
         let color = [
@@ -73,15 +74,16 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             higher_sh: None,
         });
     }
+    debug_assert_eq!(gaussians.len(), count);
     Ok(SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians)))
 }
 
 fn read_f32(record: &[u8], offset: usize) -> f32 {
     f32::from_le_bytes([
         record[offset],
-        record[offset + 1],
-        record[offset + 2],
-        record[offset + 3],
+        record[offset.saturating_add(1)],
+        record[offset.saturating_add(2)],
+        record[offset.saturating_add(3)],
     ])
 }
 

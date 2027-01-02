@@ -117,11 +117,12 @@ fn parse_header<'a>(
     let line_end = bytes[end..]
         .iter()
         .position(|byte| *byte == b'\n')
-        .map(|offset| end + offset + 1)
+        .map(|offset| end.saturating_add(offset).saturating_add(1))
         .ok_or_else(|| SplatError::Malformed {
             format: FORMAT,
             detail: "missing newline after end_header".to_string(),
         })?;
+    debug_assert!(line_end <= bytes.len());
     let text = std::str::from_utf8(&bytes[..end]).map_err(|_| SplatError::Malformed {
         format: FORMAT,
         detail: "header is not valid UTF-8".to_string(),
@@ -134,7 +135,8 @@ fn parse_header<'a>(
         });
     }
     let mut format = None;
-    let mut elements: Vec<Element> = Vec::new();
+    let mut elements: Vec<Element> = Vec::with_capacity(4);
+    const MAX_HEADER_ELEMENTS: usize = 64;
     for line in lines {
         let line = line.trim();
         if line.is_empty() || line.starts_with("comment") || line.starts_with("obj_info") {
@@ -163,6 +165,11 @@ fn parse_header<'a>(
                 });
             }
             Some("element") => {
+                if elements.len() >= MAX_HEADER_ELEMENTS {
+                    return Err(SplatError::HeaderTooLarge {
+                        limit: limits.max_header_bytes,
+                    });
+                }
                 let name = parts.next().unwrap_or_default().to_string();
                 let count_text = parts.next().unwrap_or_default();
                 let count = count_text
@@ -246,6 +253,7 @@ fn parse_header<'a>(
             });
         }
     }
+    debug_assert!(end as u64 <= limits.max_header_bytes);
     Ok((Header { format, elements }, &bytes[line_end..]))
 }
 
@@ -257,6 +265,7 @@ enum VertexMode {
 
 pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, SplatError> {
     let (header, body) = parse_header(bytes, limits)?;
+    debug_assert!(body.len() <= bytes.len());
     let vertex_properties = header
         .elements
         .iter()
@@ -344,6 +353,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
     if !any_face_color {
         face_colors.clear();
     }
+    debug_assert_eq!(vertex_count as usize, vertices.len());
     Ok(SplatScene::new().with_set(PrimitiveSet::Mesh(TriangleMesh {
         vertices,
         faces,
@@ -369,6 +379,7 @@ fn read_vertices(
             limit: limits.max_vertices,
         });
     }
+    debug_assert!(count as u64 <= limits.max_vertices);
     vertices.reserve(count);
     gaussians.reserve(count);
     for index in 0..count {
@@ -380,7 +391,7 @@ fn read_vertices(
         let mut rotation = [0.0_f64; 4];
         let mut opacity = 0.0_f64;
         let mut dc = [None; 3];
-        let mut rest: Vec<f32> = Vec::new();
+        let mut rest: Vec<f32> = Vec::with_capacity(SH_REST_COEFFICIENTS.saturating_mul(3));
         for property in &element.properties {
             if property.list_count_type.is_some() {
                 return Err(SplatError::Unsupported {
@@ -424,6 +435,15 @@ fn read_vertices(
                                 ),
                             });
                         }
+                        if rest.len() >= SH_REST_COEFFICIENTS.saturating_mul(3) {
+                            return Err(SplatError::Unsupported {
+                                format: FORMAT,
+                                detail: format!(
+                                    "f_rest exceeds {} values",
+                                    SH_REST_COEFFICIENTS.saturating_mul(3)
+                                ),
+                            });
+                        }
                         rest.push(value as f32);
                     }
                 }
@@ -432,7 +452,7 @@ fn read_vertices(
         let position = [x as f32, y as f32, z as f32];
         if !position.iter().all(|value| value.is_finite()) {
             return Err(SplatError::NonFinite {
-                index: index as u32,
+                index: u32::try_from(index).unwrap_or(u32::MAX),
             });
         }
         match mode {
@@ -447,7 +467,7 @@ fn read_vertices(
                     .all(|value| value.is_finite() && *value > 0.0)
                 {
                     return Err(SplatError::NonFinite {
-                        index: index as u32,
+                        index: u32::try_from(index).unwrap_or(u32::MAX),
                     });
                 }
                 let colour = match (dc[0], dc[1], dc[2]) {
@@ -482,6 +502,7 @@ fn read_vertices(
             }
         }
     }
+    debug_assert!(gaussians.len() >= count || vertices.len() >= count);
     Ok(())
 }
 
@@ -500,16 +521,19 @@ fn decode_rest_sh(values: &[f32], index: usize) -> Result<Option<ShCoefficients>
             });
         }
     };
+    debug_assert!(per_channel <= SH_REST_COEFFICIENTS);
+    debug_assert_eq!(values.len(), per_channel.saturating_mul(3));
     let mut channel_major = [[0.0_f32; SH_REST_COEFFICIENTS]; 3];
-    for channel in 0..3 {
-        for basis in 0..per_channel {
-            channel_major[channel][basis] = values[channel * per_channel + basis];
+    for (channel, channel_row) in channel_major.iter_mut().enumerate() {
+        for (basis, slot_val) in channel_row.iter_mut().take(per_channel).enumerate() {
+            let slot = channel.saturating_mul(per_channel).saturating_add(basis);
+            *slot_val = values[slot];
         }
     }
     ShCoefficients::from_channel_major(degree, channel_major)
         .map(Some)
         .ok_or(SplatError::NonFinite {
-            index: index as u32,
+            index: u32::try_from(index).unwrap_or(u32::MAX),
         })
 }
 
@@ -531,6 +555,7 @@ fn read_faces(
             limit: limits.max_faces,
         });
     }
+    debug_assert!(count as u64 <= limits.max_faces);
     if mode == VertexMode::Mesh {
         pending.0.reserve(count);
         pending.1.reserve(count);
@@ -593,6 +618,7 @@ fn read_faces(
             pending.1.push(indices);
         }
     }
+    debug_assert_eq!(pending.0.len(), pending.1.len());
     Ok(())
 }
 
@@ -611,6 +637,7 @@ fn skip_element(
             limit: limits.max_primitives,
         });
     }
+    debug_assert!(count as u64 <= limits.max_primitives);
     for _ in 0..count {
         for property in &element.properties {
             if let Some(count_type) = property.list_count_type {
@@ -629,6 +656,7 @@ fn skip_element(
             }
         }
     }
+    debug_assert_eq!(count as u64, element.count);
     Ok(())
 }
 

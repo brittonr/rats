@@ -9,7 +9,7 @@
 use dioxus::prelude::*;
 use splat_core::SplatScene;
 
-use crate::model::SplatLifecycle;
+use crate::model::GraphicsLifecycle;
 use crate::probe;
 
 /// Props for [`SplatCanvas`].
@@ -39,11 +39,7 @@ pub struct SplatCanvasProps {
 #[component]
 pub fn SplatCanvas(props: SplatCanvasProps) -> Element {
     let reduced_motion = props.reduced_motion;
-    let lifecycle = use_signal(move || {
-        let mut lifecycle = SplatLifecycle::default();
-        lifecycle.reduced_motion = reduced_motion;
-        lifecycle
-    });
+    let lifecycle = use_signal(move || GraphicsLifecycle::new(reduced_motion));
     let scene = props.scene.clone();
     let canvas_id = props.canvas_id.clone();
     let width = props.width;

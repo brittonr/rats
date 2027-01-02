@@ -5,8 +5,6 @@
 //! face-bearing PLY and OFF/COFF. Soft triangles have no interchange format
 //! yet and return a typed error.
 
-use std::fmt::Write as _;
-
 use crate::error::SplatError;
 use crate::format::SplatFormat;
 use crate::format::splat_file::encode_byte;
@@ -58,6 +56,8 @@ fn gaussian_ply(gaussians: &[Gaussian]) -> Vec<u8> {
         .max()
         .unwrap_or(0);
     let per_channel = basis_count(degree);
+    let rest_count = per_channel.saturating_mul(3);
+    debug_assert!(degree <= crate::primitive::SH_MAX_DEGREE);
     let mut header = format!(
         "ply\nformat binary_little_endian 1.0\ncomment splat-core fixture\nelement vertex {}\n\
          property float x\nproperty float y\nproperty float z\n\
@@ -67,11 +67,16 @@ fn gaussian_ply(gaussians: &[Gaussian]) -> Vec<u8> {
          property float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\n",
         gaussians.len()
     );
-    for index in 0..per_channel * 3 {
+    for index in 0..rest_count {
         header.push_str(&format!("property float f_rest_{index}\n"));
     }
     header.push_str("end_header\n");
-    let mut out = Vec::with_capacity(header.len() + gaussians.len() * (17 + per_channel * 3) * 4);
+    let floats_per_vertex = 17_usize.saturating_add(rest_count);
+    let body_bytes = gaussians
+        .len()
+        .saturating_mul(floats_per_vertex)
+        .saturating_mul(4);
+    let mut out = Vec::with_capacity(header.len().saturating_add(body_bytes));
     out.extend_from_slice(header.as_bytes());
     for gaussian in gaussians {
         for value in gaussian.position {
@@ -97,10 +102,13 @@ fn gaussian_ply(gaussians: &[Gaussian]) -> Vec<u8> {
             }
         }
     }
+    debug_assert!(out.len() >= header.len());
     out
 }
 
 fn mesh_ply(mesh: &TriangleMesh) -> Vec<u8> {
+    let has_face_colors = !mesh.face_colors.is_empty();
+    debug_assert!(!has_face_colors || mesh.face_colors.len() >= mesh.faces.len());
     let mut header = format!(
         "ply\nformat binary_little_endian 1.0\ncomment splat-core fixture\n\
          element vertex {}\n\
@@ -110,14 +118,17 @@ fn mesh_ply(mesh: &TriangleMesh) -> Vec<u8> {
         mesh.vertices.len(),
         mesh.faces.len()
     );
-    if !mesh.face_colors.is_empty() {
+    if has_face_colors {
         header.push_str(
             "property uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\n",
         );
     }
     header.push_str("end_header\n");
-    let mut out =
-        Vec::with_capacity(header.len() + mesh.vertices.len() * 16 + mesh.faces.len() * 16);
+    let capacity = header
+        .len()
+        .saturating_add(mesh.vertices.len().saturating_mul(16))
+        .saturating_add(mesh.faces.len().saturating_mul(16));
+    let mut out = Vec::with_capacity(capacity);
     out.extend_from_slice(header.as_bytes());
     for vertex in &mesh.vertices {
         for value in vertex.position {
@@ -138,6 +149,7 @@ fn mesh_ply(mesh: &TriangleMesh) -> Vec<u8> {
             }
         }
     }
+    debug_assert!(out.len() >= header.len());
     out
 }
 
@@ -149,7 +161,9 @@ pub fn export_splat(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
         });
     };
     reject_higher_sh(gaussians, "splat")?;
-    let mut out = Vec::with_capacity(gaussians.len() * 32);
+    let expected = gaussians.len().saturating_mul(32);
+    debug_assert_eq!(expected % 32, 0);
+    let mut out = Vec::with_capacity(expected);
     for gaussian in gaussians {
         for value in gaussian.position {
             out.extend_from_slice(&value.to_le_bytes());
@@ -165,6 +179,7 @@ pub fn export_splat(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
             out.push(encode_byte(component));
         }
     }
+    debug_assert_eq!(out.len(), expected);
     Ok(out)
 }
 
@@ -180,7 +195,9 @@ pub fn export_spz(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
         format: "spz",
         detail: "Gaussian count does not fit u32".to_string(),
     })?;
-    let mut raw = Vec::with_capacity(16 + gaussians.len() * 19);
+    let expected = 16_usize.saturating_add(gaussians.len().saturating_mul(19));
+    debug_assert!(expected >= 16);
+    let mut raw = Vec::with_capacity(expected);
     raw.extend_from_slice(&0x5053_474e_u32.to_le_bytes());
     raw.extend_from_slice(&2_u32.to_le_bytes());
     raw.extend_from_slice(&count.to_le_bytes());
@@ -215,6 +232,7 @@ pub fn export_spz(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
         raw.push(spz::encode_rotation(rotation[1]));
         raw.push(spz::encode_rotation(rotation[2]));
     }
+    debug_assert_eq!(raw.len(), expected);
     spz::compress(&raw)
 }
 
@@ -239,33 +257,33 @@ pub fn export_off(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
         });
     };
     let color_per_face = !mesh.face_colors.is_empty();
+    debug_assert!(!color_per_face || mesh.face_colors.len() >= mesh.faces.len());
     let mut text = String::new();
-    let _ = writeln!(text, "{}", if color_per_face { "COFF" } else { "OFF" });
-    let _ = writeln!(text, "{} {} 0", mesh.vertices.len(), mesh.faces.len());
+    text.push_str(if color_per_face { "COFF\n" } else { "OFF\n" });
+    text.push_str(&format!("{} {} 0\n", mesh.vertices.len(), mesh.faces.len()));
     for vertex in &mesh.vertices {
-        let _ = writeln!(
-            text,
-            "{} {} {} {} {} {}",
+        text.push_str(&format!(
+            "{} {} {} {} {} {}\n",
             vertex.position[0],
             vertex.position[1],
             vertex.position[2],
             vertex.color[0],
             vertex.color[1],
             vertex.color[2]
-        );
+        ));
     }
     for (face_index, face) in mesh.faces.iter().enumerate() {
         if color_per_face {
             let color = mesh.face_colors[face_index];
-            let _ = writeln!(
-                text,
-                "3 {} {} {} {} {} {} {}",
+            text.push_str(&format!(
+                "3 {} {} {} {} {} {} {}\n",
                 face[0], face[1], face[2], color[0], color[1], color[2], color[3]
-            );
+            ));
         } else {
-            let _ = writeln!(text, "3 {} {} {}", face[0], face[1], face[2]);
+            text.push_str(&format!("3 {} {} {}\n", face[0], face[1], face[2]));
         }
     }
+    debug_assert!(!text.is_empty());
     Ok(text.into_bytes())
 }
 

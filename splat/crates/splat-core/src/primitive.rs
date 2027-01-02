@@ -43,6 +43,8 @@ impl ShCoefficients {
             return None;
         }
         let used = basis_count(degree);
+        debug_assert!((1..=SH_MAX_DEGREE).contains(&degree));
+        debug_assert!(used <= SH_REST_COEFFICIENTS);
         if channel_major
             .iter()
             .flat_map(|channel| channel.iter().take(used))
@@ -239,29 +241,294 @@ pub struct SceneCapabilities {
     pub has_opaque_mesh: bool,
 }
 
-/// A renderer-neutral splat scene.
+/// Compact Structure-of-Arrays (SoA) storage for a Gaussian cloud.
+///
+/// Core geometry takes 56 bytes per Gaussian (`positions` 12 B, `scales` 12 B,
+/// `rotations` 16 B, `opacities` 4 B, `colors` 12 B) compared to 244 bytes per
+/// [`Gaussian`] with inline [`ShCoefficients`]. Higher-order SH terms live in a
+/// sparse sorted side table so degree-0 scenes pay zero SH memory overhead, and
+/// depth sorting streams only the contiguous 12-byte `positions` slice.
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct GaussianCloud {
+    positions: Vec<[f32; 3]>,
+    scales: Vec<[f32; 3]>,
+    rotations: Vec<[f32; 4]>,
+    opacities: Vec<f32>,
+    colors: Vec<[f32; 3]>,
+    higher_sh: Vec<(u32, ShCoefficients)>,
+}
+
+impl GaussianCloud {
+    /// Converts an AoS slice of [`Gaussian`] primitives into compact SoA storage.
+    #[must_use]
+    pub fn from_gaussians(items: &[Gaussian]) -> Self {
+        let len = items.len();
+        debug_assert!(u32::try_from(len).is_ok());
+        if len == 0 {
+            return Self::default();
+        }
+        let mut positions = vec![[0.0_f32; 3]; len];
+        let mut scales = vec![[0.0_f32; 3]; len];
+        let mut rotations = vec![[0.0_f32; 4]; len];
+        let mut opacities = vec![0.0_f32; len];
+        let mut colors = vec![[0.0_f32; 3]; len];
+        let threads = crate::sort::worker_thread_count(len, 65_536);
+        let higher_sh = if threads <= 1 {
+            let mut sh_table = Vec::new();
+            for (index, item) in items.iter().enumerate() {
+                positions[index] = item.position;
+                scales[index] = item.scale;
+                rotations[index] = item.rotation;
+                opacities[index] = item.opacity;
+                colors[index] = item.color;
+                if let Some(sh) = item.higher_sh
+                    && let Ok(idx) = u32::try_from(index)
+                    && sh_table.len() < len
+                {
+                    sh_table.push((idx, sh));
+                }
+            }
+            sh_table
+        } else {
+            let chunk = len.div_ceil(threads);
+            let mut sh_parts: Vec<Vec<(u32, ShCoefficients)>> = Vec::with_capacity(threads);
+            std::thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(threads);
+                for (
+                    chunk_index,
+                    ((((item_chunk, pos_chunk), scale_chunk), rot_chunk), (op_chunk, col_chunk)),
+                ) in items
+                    .chunks(chunk)
+                    .zip(positions.chunks_mut(chunk))
+                    .zip(scales.chunks_mut(chunk))
+                    .zip(rotations.chunks_mut(chunk))
+                    .zip(opacities.chunks_mut(chunk).zip(colors.chunks_mut(chunk)))
+                    .enumerate()
+                {
+                    let base = chunk_index.saturating_mul(chunk);
+                    handles.push(scope.spawn(move || {
+                        let max_local = item_chunk.len();
+                        let mut local_sh = Vec::new();
+                        for (offset, item) in item_chunk.iter().enumerate() {
+                            pos_chunk[offset] = item.position;
+                            scale_chunk[offset] = item.scale;
+                            rot_chunk[offset] = item.rotation;
+                            op_chunk[offset] = item.opacity;
+                            col_chunk[offset] = item.color;
+                            if let Some(sh) = item.higher_sh
+                                && let Ok(idx) = u32::try_from(base.saturating_add(offset))
+                                && local_sh.len() < max_local
+                            {
+                                local_sh.push((idx, sh));
+                            }
+                        }
+                        local_sh
+                    }));
+                }
+                for handle in handles {
+                    if let Ok(part) = handle.join() {
+                        sh_parts.push(part);
+                    }
+                }
+            });
+            let total_sh: usize = sh_parts.iter().map(Vec::len).sum();
+            let mut sh_table = Vec::with_capacity(total_sh);
+            for part in sh_parts {
+                sh_table.extend(part);
+            }
+            sh_table
+        };
+        debug_assert_eq!(positions.len(), len);
+        Self {
+            positions,
+            scales,
+            rotations,
+            opacities,
+            colors,
+            higher_sh,
+        }
+    }
+
+    /// Reconstructs AoS [`Gaussian`] values in submission order.
+    #[must_use]
+    pub fn to_gaussians(&self) -> Vec<Gaussian> {
+        let len = self.positions.len();
+        debug_assert_eq!(self.scales.len(), len);
+        debug_assert_eq!(self.colors.len(), len);
+        let mut out = Vec::with_capacity(len);
+        let mut sh_cursor = 0_usize;
+        for index in 0..len {
+            let higher_sh = match self.higher_sh.get(sh_cursor) {
+                Some(&(sh_index, sh)) if usize::try_from(sh_index).ok() == Some(index) => {
+                    sh_cursor = sh_cursor.saturating_add(1);
+                    Some(sh)
+                }
+                _ => None,
+            };
+            out.push(Gaussian {
+                position: self.positions[index],
+                scale: self.scales[index],
+                rotation: self.rotations[index],
+                opacity: self.opacities[index],
+                color: self.colors[index],
+                higher_sh,
+            });
+        }
+        out
+    }
+
+    /// Number of Gaussians stored in this cloud.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.positions.len()
+    }
+
+    /// Whether the cloud contains no Gaussians.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.positions.is_empty()
+    }
+
+    /// Contiguous world-space positions (12 bytes per Gaussian).
+    #[must_use]
+    pub fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+
+    /// Contiguous linear world-space scales (12 bytes per Gaussian).
+    #[must_use]
+    pub fn scales(&self) -> &[[f32; 3]] {
+        &self.scales
+    }
+
+    /// Contiguous `[x, y, z, w]` quaternions (16 bytes per Gaussian).
+    #[must_use]
+    pub fn rotations(&self) -> &[[f32; 4]] {
+        &self.rotations
+    }
+
+    /// Contiguous final opacities (4 bytes per Gaussian).
+    #[must_use]
+    pub fn opacities(&self) -> &[f32] {
+        &self.opacities
+    }
+
+    /// Contiguous linear RGB base colours (12 bytes per Gaussian).
+    #[must_use]
+    pub fn colors(&self) -> &[[f32; 3]] {
+        &self.colors
+    }
+
+    /// Whether any Gaussian in the cloud carries higher-order SH coefficients.
+    #[must_use]
+    pub fn has_higher_sh(&self) -> bool {
+        !self.higher_sh.is_empty()
+    }
+
+    /// Looks up higher-order SH coefficients for primitive `index`.
+    #[must_use]
+    pub fn higher_sh_for(&self, index: u32) -> Option<&ShCoefficients> {
+        if self.higher_sh.is_empty() {
+            return None;
+        }
+        let pos = self
+            .higher_sh
+            .binary_search_by_key(&index, |&(key, _)| key)
+            .ok()?;
+        self.higher_sh.get(pos).map(|(_, sh)| sh)
+    }
+
+    /// Heap bytes occupied by the SoA buffers and sparse SH side table.
+    #[must_use]
+    pub fn memory_bytes(&self) -> usize {
+        self.positions
+            .len()
+            .saturating_mul(std::mem::size_of::<[f32; 3]>())
+            .saturating_add(
+                self.scales
+                    .len()
+                    .saturating_mul(std::mem::size_of::<[f32; 3]>()),
+            )
+            .saturating_add(
+                self.rotations
+                    .len()
+                    .saturating_mul(std::mem::size_of::<[f32; 4]>()),
+            )
+            .saturating_add(
+                self.opacities
+                    .len()
+                    .saturating_mul(std::mem::size_of::<f32>()),
+            )
+            .saturating_add(
+                self.colors
+                    .len()
+                    .saturating_mul(std::mem::size_of::<[f32; 3]>()),
+            )
+            .saturating_add(
+                self.higher_sh
+                    .len()
+                    .saturating_mul(std::mem::size_of::<(u32, ShCoefficients)>()),
+            )
+    }
+}
+
+/// A renderer-neutral splat scene.
 pub struct SplatScene {
     sets: Vec<PrimitiveSet>,
+    soa_cache: std::sync::OnceLock<Vec<Option<GaussianCloud>>>,
+}
+
+impl Clone for SplatScene {
+    fn clone(&self) -> Self {
+        Self {
+            sets: self.sets.clone(),
+            soa_cache: std::sync::OnceLock::new(),
+        }
+    }
+}
+
+impl std::fmt::Debug for SplatScene {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SplatScene")
+            .field("sets", &self.sets)
+            .finish()
+    }
+}
+
+impl Default for SplatScene {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PartialEq for SplatScene {
+    fn eq(&self, other: &Self) -> bool {
+        self.sets == other.sets
+    }
 }
 
 impl SplatScene {
     /// Creates an empty scene.
     #[must_use]
     pub fn new() -> Self {
-        Self { sets: Vec::new() }
+        Self {
+            sets: Vec::new(),
+            soa_cache: std::sync::OnceLock::new(),
+        }
     }
 
     /// Appends a primitive set and returns the scene.
     #[must_use]
     pub fn with_set(mut self, set: PrimitiveSet) -> Self {
         self.sets.push(set);
+        let _ = self.soa_cache.take();
         self
     }
 
     /// Appends a primitive set.
     pub fn push(&mut self, set: PrimitiveSet) {
         self.sets.push(set);
+        let _ = self.soa_cache.take();
     }
 
     /// The scene's primitive sets in submission order.
@@ -273,7 +540,23 @@ impl SplatScene {
     /// Mutable access to the sets, for fixture construction that assigns
     /// per-face colours or replaces a generated set.
     pub fn sets_mut(&mut self) -> &mut [PrimitiveSet] {
+        let _ = self.soa_cache.take();
         &mut self.sets
+    }
+
+    /// Lazily-cached compact SoA [`GaussianCloud`] for Gaussian set `set_index`.
+    #[must_use]
+    pub fn gaussian_cloud(&self, set_index: usize) -> Option<&GaussianCloud> {
+        let cache = self.soa_cache.get_or_init(|| {
+            self.sets
+                .iter()
+                .map(|set| match set {
+                    PrimitiveSet::Gaussians(items) => Some(GaussianCloud::from_gaussians(items)),
+                    PrimitiveSet::SoftTriangles(_) | PrimitiveSet::Mesh(_) => None,
+                })
+                .collect()
+        });
+        cache.get(set_index).and_then(Option::as_ref)
     }
 
     /// Whether the scene contains no primitive sets.
@@ -292,6 +575,7 @@ impl SplatScene {
     #[must_use]
     pub fn capabilities(&self) -> SceneCapabilities {
         let mut capabilities = SceneCapabilities::default();
+        debug_assert!(!capabilities.needs_sort && !capabilities.needs_blending);
         for set in &self.sets {
             capabilities.needs_sort |= set.kind().needs_sort();
             capabilities.needs_blending |= set.kind().needs_blending();
@@ -311,6 +595,7 @@ impl SplatScene {
             };
             capabilities.max_sh_degree = capabilities.max_sh_degree.max(degree);
         }
+        debug_assert!(capabilities.max_sh_degree <= SH_MAX_DEGREE);
         capabilities
     }
 }

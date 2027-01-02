@@ -85,7 +85,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         discard;
     }
     let alpha = in.opacity * exp(power);
-    if (alpha < 0.002) {
+    if (alpha < (1.0 / 255.0)) {
         discard;
     }
     return vec4<f32>(in.color, alpha);
@@ -209,9 +209,9 @@ fn fs_main(in: FragmentIn, @builtin(position) position: vec4<f32>) -> @location(
         discard;
     }
     let coverage = clamp(phi / in.phi_incenter, 0.0, 1.0);
-    let intensity = pow(coverage, in.sigma_opacity.x);
+    let intensity = select(pow(coverage, in.sigma_opacity.x), 1.0, in.sigma_opacity.x <= 0.0);
     let alpha = in.color.a * in.sigma_opacity.y * intensity;
-    if (alpha < 0.002) {
+    if (alpha < (1.0 / 255.0)) {
         discard;
     }
     return vec4<f32>(in.color.rgb, alpha);

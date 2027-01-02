@@ -62,18 +62,34 @@ impl Mat3 {
         ])
     }
 
+    #[inline]
     pub(crate) fn mul(&self, other: &Mat3) -> Mat3 {
-        let mut out = [[0.0_f32; 3]; 3];
-        for row in 0..3 {
-            for column in 0..3 {
-                out[row][column] = (0..3).map(|k| self.0[row][k] * other.0[k][column]).sum();
-            }
-        }
-        Mat3(out)
+        let a = &self.0;
+        let b = &other.0;
+        debug_assert_eq!(a.len(), 3);
+        debug_assert_eq!(b.len(), 3);
+        Mat3([
+            [
+                a[0][0] * b[0][0] + a[0][1] * b[1][0] + a[0][2] * b[2][0],
+                a[0][0] * b[0][1] + a[0][1] * b[1][1] + a[0][2] * b[2][1],
+                a[0][0] * b[0][2] + a[0][1] * b[1][2] + a[0][2] * b[2][2],
+            ],
+            [
+                a[1][0] * b[0][0] + a[1][1] * b[1][0] + a[1][2] * b[2][0],
+                a[1][0] * b[0][1] + a[1][1] * b[1][1] + a[1][2] * b[2][1],
+                a[1][0] * b[0][2] + a[1][1] * b[1][2] + a[1][2] * b[2][2],
+            ],
+            [
+                a[2][0] * b[0][0] + a[2][1] * b[1][0] + a[2][2] * b[2][0],
+                a[2][0] * b[0][1] + a[2][1] * b[1][1] + a[2][2] * b[2][1],
+                a[2][0] * b[0][2] + a[2][1] * b[1][2] + a[2][2] * b[2][2],
+            ],
+        ])
     }
 }
 
 /// Rotation matrix for a normalized `[x, y, z, w]` quaternion.
+#[inline]
 pub(crate) fn quaternion_to_mat3(rotation: [f32; 4]) -> Mat3 {
     let [x, y, z, w] = rotation;
     let xx = x * x;
@@ -93,20 +109,19 @@ pub(crate) fn quaternion_to_mat3(rotation: [f32; 4]) -> Mat3 {
 }
 
 /// World-space covariance `R * diag(scale^2) * R^T` of a Gaussian.
+#[inline]
 pub(crate) fn gaussian_covariance(scale: Vec3, rotation: [f32; 4]) -> Mat3 {
     let rotation = quaternion_to_mat3(rotation);
-    let squared = [
-        scale[0] * scale[0],
-        scale[1] * scale[1],
-        scale[2] * scale[2],
-    ];
-    let mut scaled = [[0.0_f32; 3]; 3];
-    for row in 0..3 {
-        for column in 0..3 {
-            scaled[row][column] = rotation.0[row][column] * squared[column];
-        }
-    }
-    Mat3(scaled).mul(&rotation.transpose())
+    let r = &rotation.0;
+    let s0 = scale[0] * scale[0];
+    let s1 = scale[1] * scale[1];
+    let s2 = scale[2] * scale[2];
+    let scaled = Mat3([
+        [r[0][0] * s0, r[0][1] * s1, r[0][2] * s2],
+        [r[1][0] * s0, r[1][1] * s1, r[1][2] * s2],
+        [r[2][0] * s0, r[2][1] * s1, r[2][2] * s2],
+    ]);
+    scaled.mul(&rotation.transpose())
 }
 
 /// Normalizes `[x, y, z, w]`, returning the identity quaternion for bad input.
@@ -150,6 +165,7 @@ const SH_C3: [f32; 7] = [
 /// `direction` points from the camera toward the primitive. Entries above the
 /// requested degree stay zero, matching the stored coefficient layout.
 pub(crate) fn sh_rest_basis(direction: Vec3, degree: u8) -> [f32; 15] {
+    debug_assert!(degree <= crate::primitive::SH_MAX_DEGREE);
     let mut basis = [0.0_f32; 15];
     let Some(direction) = normalize(direction) else {
         return basis;
@@ -180,6 +196,7 @@ pub(crate) fn sh_rest_basis(direction: Vec3, degree: u8) -> [f32; 15] {
         basis[13] = SH_C3[5] * z * (xx - yy);
         basis[14] = SH_C3[6] * x * (xx - 3.0 * yy);
     }
+    debug_assert!(basis[0].is_finite());
     basis
 }
 

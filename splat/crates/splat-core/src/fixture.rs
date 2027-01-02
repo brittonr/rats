@@ -33,7 +33,7 @@ impl SplitMix64 {
     }
 
     fn unit(&mut self) -> f32 {
-        let bits = (self.next_u64() >> 40) as u32;
+        let bits = u32::try_from(self.next_u64() >> 40).unwrap_or(0);
         bits as f32 / 16_777_216.0
     }
 
@@ -62,7 +62,7 @@ impl SplitMix64 {
     }
 
     fn colour(&mut self) -> [f32; 3] {
-        let palette = [
+        const PALETTE: [[f32; 3]; 6] = [
             [0.95, 0.32, 0.45],
             [0.32, 0.78, 0.62],
             [0.35, 0.55, 0.98],
@@ -70,9 +70,13 @@ impl SplitMix64 {
             [0.72, 0.46, 0.95],
             [0.98, 0.55, 0.28],
         ];
-        let index = (self.next_u64() % palette.len() as u64) as usize;
+        const PALETTE_LEN: u64 = 6;
+        let slot = self.next_u64().checked_rem(PALETTE_LEN).unwrap_or(0);
+        let index = usize::try_from(slot).unwrap_or(0);
+        debug_assert!(index < PALETTE.len());
         let jitter = self.range(-0.06, 0.06);
-        let base = palette[index];
+        let base = PALETTE[index];
+        debug_assert!(jitter.is_finite());
         [
             (base[0] + jitter).clamp(0.0, 1.0),
             (base[1] + jitter).clamp(0.0, 1.0),
@@ -118,7 +122,10 @@ pub fn tiny_gaussians() -> SplatScene {
             higher_sh: None,
         },
     ];
-    SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
+    debug_assert_eq!(gaussians.len(), 4);
+    let scene = SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians));
+    debug_assert_eq!(scene.primitive_count(), 4);
+    scene
 }
 
 /// Three Gaussians carrying degree 1, 2 and 3 rest SH coefficients.
@@ -142,9 +149,10 @@ pub fn shaded_gaussians() -> SplatScene {
             -0.02, 0.01,
         ],
     ];
-    let coefficients = |degree: u8| {
-        ShCoefficients::from_channel_major(degree, CHANNELS).expect("fixture coefficients")
-    };
+    let deg1 = ShCoefficients::from_channel_major(1, CHANNELS);
+    let deg2 = ShCoefficients::from_channel_major(2, CHANNELS);
+    let deg3 = ShCoefficients::from_channel_major(3, CHANNELS);
+    debug_assert!(deg1.is_some() && deg2.is_some() && deg3.is_some());
     let gaussians = vec![
         Gaussian {
             position: [-0.85, 0.15, 0.0],
@@ -152,7 +160,7 @@ pub fn shaded_gaussians() -> SplatScene {
             rotation: [0.0, 0.0, 0.0, 1.0],
             opacity: 0.95,
             color: [0.5, 0.46, 0.42],
-            higher_sh: Some(coefficients(1)),
+            higher_sh: deg1,
         },
         Gaussian {
             position: [0.85, 0.1, -0.1],
@@ -160,7 +168,7 @@ pub fn shaded_gaussians() -> SplatScene {
             rotation: [0.0, 0.0, 0.0, 1.0],
             opacity: 0.95,
             color: [0.44, 0.5, 0.46],
-            higher_sh: Some(coefficients(2)),
+            higher_sh: deg2,
         },
         Gaussian {
             position: [0.0, 0.8, 0.05],
@@ -168,9 +176,10 @@ pub fn shaded_gaussians() -> SplatScene {
             rotation: [0.0, 0.0, 0.0, 1.0],
             opacity: 0.95,
             color: [0.46, 0.44, 0.52],
-            higher_sh: Some(coefficients(3)),
+            higher_sh: deg3,
         },
     ];
+    debug_assert_eq!(gaussians.len(), 3);
     SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
 }
 
@@ -205,6 +214,7 @@ pub fn pixel_art_grid(seed: u64) -> SplatScene {
     ];
     let mut rng = SplitMix64::new(seed);
     let mut gaussians = Vec::with_capacity(64);
+    debug_assert_eq!(ROWS.len(), 8);
     for (row, line) in ROWS.iter().enumerate() {
         for (column, glyph) in line.chars().enumerate() {
             let base = match glyph {
@@ -232,6 +242,7 @@ pub fn pixel_art_grid(seed: u64) -> SplatScene {
             });
         }
     }
+    debug_assert_eq!(gaussians.len(), 64);
     SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
 }
 
@@ -240,6 +251,7 @@ pub fn pixel_art_grid(seed: u64) -> SplatScene {
 pub fn gaussian_cloud(seed: u64, count: usize) -> SplatScene {
     let mut rng = SplitMix64::new(seed);
     let mut gaussians = Vec::with_capacity(count);
+    debug_assert!(gaussians.capacity() >= count);
     for _ in 0..count {
         let size = rng.range(0.02, 0.15);
         gaussians.push(Gaussian {
@@ -259,6 +271,7 @@ pub fn gaussian_cloud(seed: u64, count: usize) -> SplatScene {
             higher_sh: None,
         });
     }
+    debug_assert_eq!(gaussians.len(), count);
     SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
 }
 
@@ -267,6 +280,7 @@ pub fn gaussian_cloud(seed: u64, count: usize) -> SplatScene {
 pub fn soft_triangle_cloud(seed: u64, count: usize) -> SplatScene {
     let mut rng = SplitMix64::new(seed);
     let mut triangles = Vec::with_capacity(count);
+    debug_assert!(triangles.capacity() >= count);
     for _ in 0..count {
         let centre = [
             rng.range(-2.0, 2.0),
@@ -292,6 +306,7 @@ pub fn soft_triangle_cloud(seed: u64, count: usize) -> SplatScene {
             higher_sh: None,
         });
     }
+    debug_assert_eq!(triangles.len(), count);
     SplatScene::new().with_set(PrimitiveSet::SoftTriangles(triangles))
 }
 
@@ -309,12 +324,15 @@ pub const TRIANGLE_MESH_MAX_GRID: u32 = 1024;
 #[must_use]
 pub fn triangle_mesh(seed: u64, grid: u32) -> SplatScene {
     let grid = grid.clamp(2, TRIANGLE_MESH_MAX_GRID);
+    let cells = grid.saturating_sub(1);
+    debug_assert!((2..=TRIANGLE_MESH_MAX_GRID).contains(&grid));
     let mut rng = SplitMix64::new(seed);
-    let mut vertices = Vec::with_capacity((grid * grid) as usize);
+    let vertex_count = usize::try_from(grid.saturating_mul(grid)).unwrap_or(0);
+    let mut vertices = Vec::with_capacity(vertex_count);
     for row in 0..grid {
         for column in 0..grid {
-            let x = column as f32 / (grid - 1) as f32 * 2.0 - 1.0;
-            let y = row as f32 / (grid - 1) as f32 * 2.0 - 1.0;
+            let x = column as f32 / cells as f32 * 2.0 - 1.0;
+            let y = row as f32 / cells as f32 * 2.0 - 1.0;
             let z = 0.12 * (x * 2.4 + seed as f32 * 0.01).sin() * (y * 1.8).cos();
             let rgb = rng.colour();
             let color = [rgb[0], rgb[1], rgb[2], 1.0];
@@ -324,17 +342,19 @@ pub fn triangle_mesh(seed: u64, grid: u32) -> SplatScene {
             });
         }
     }
-    let mut faces = Vec::with_capacity(((grid - 1) * (grid - 1) * 2) as usize);
-    for row in 0..grid - 1 {
-        for column in 0..grid - 1 {
-            let top_left = row * grid + column;
-            let top_right = top_left + 1;
-            let bottom_left = top_left + grid;
-            let bottom_right = bottom_left + 1;
+    let face_count = usize::try_from(cells.saturating_mul(cells).saturating_mul(2)).unwrap_or(0);
+    let mut faces = Vec::with_capacity(face_count);
+    for row in 0..cells {
+        for column in 0..cells {
+            let top_left = row.saturating_mul(grid).saturating_add(column);
+            let top_right = top_left.saturating_add(1);
+            let bottom_left = top_left.saturating_add(grid);
+            let bottom_right = bottom_left.saturating_add(1);
             faces.push([top_left, bottom_left, top_right]);
             faces.push([top_right, bottom_left, bottom_right]);
         }
     }
+    debug_assert_eq!(faces.len(), face_count);
     SplatScene::new().with_set(PrimitiveSet::Mesh(TriangleMesh {
         vertices,
         faces,

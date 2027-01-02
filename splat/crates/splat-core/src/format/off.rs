@@ -53,11 +53,12 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
     }
     let vertex_count = parse_count(counts[0], limits, true)?;
     let face_count = parse_count(counts[1], limits, false)?;
+    debug_assert!(vertex_count as u64 <= limits.max_vertices);
     let mut vertices = Vec::with_capacity(vertex_count);
     for index in 0..vertex_count {
         let line = lines.next().ok_or_else(|| SplatError::Truncated {
             format: FORMAT,
-            needed: (vertex_count - index) as u64,
+            needed: vertex_count.saturating_sub(index) as u64,
             available: 0,
         })?;
         let tokens: Vec<&str> = line.split_ascii_whitespace().collect();
@@ -68,7 +69,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
         ];
         if !position.iter().all(|value| value.is_finite()) {
             return Err(SplatError::NonFinite {
-                index: index as u32,
+                index: u32::try_from(index).unwrap_or(u32::MAX),
             });
         }
         let color = match tokens.len() {
@@ -112,7 +113,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
     for index in 0..face_count {
         let line = lines.next().ok_or_else(|| SplatError::Truncated {
             format: FORMAT,
-            needed: (face_count - index) as u64,
+            needed: face_count.saturating_sub(index) as u64,
             available: 0,
         })?;
         let tokens: Vec<&str> = line.split_ascii_whitespace().collect();
@@ -125,12 +126,13 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
         }
         let mut face = [0_u32; 3];
         for (corner, target) in face.iter_mut().enumerate() {
-            let text = tokens
-                .get(corner + 1)
-                .ok_or_else(|| SplatError::Malformed {
-                    format: FORMAT,
-                    detail: "face line has fewer than three indices".to_string(),
-                })?;
+            let text =
+                tokens
+                    .get(corner.saturating_add(1))
+                    .ok_or_else(|| SplatError::Malformed {
+                        format: FORMAT,
+                        detail: "face line has fewer than three indices".to_string(),
+                    })?;
             let value = text.parse::<u32>().map_err(|_| SplatError::Malformed {
                 format: FORMAT,
                 detail: format!("invalid face index {text:?}"),
@@ -184,6 +186,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
     if !any_face_color {
         face_colors.clear();
     }
+    debug_assert_eq!(vertices.len(), vertex_count);
     Ok(SplatScene::new().with_set(PrimitiveSet::Mesh(TriangleMesh {
         vertices,
         faces,
@@ -214,10 +217,13 @@ fn parse_count(text: &str, limits: &LoadLimits, vertices: bool) -> Result<usize,
             }
         });
     }
-    usize::try_from(value).map_err(|_| SplatError::Malformed {
+    let parsed = usize::try_from(value).map_err(|_| SplatError::Malformed {
         format: FORMAT,
         detail: "count does not fit usize".to_string(),
-    })
+    })?;
+    debug_assert!(value <= limit);
+    debug_assert!(parsed as u64 == value);
+    Ok(parsed)
 }
 
 fn parse_float(text: Option<&str>, label: &str) -> Result<f32, SplatError> {

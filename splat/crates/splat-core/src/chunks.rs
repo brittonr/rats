@@ -204,18 +204,19 @@ fn gaussian_bounds(gaussian: &crate::primitive::Gaussian) -> Option<(Vec3, Vec3)
     if !radius.is_finite() {
         return None;
     }
-    Some((
-        [
-            gaussian.position[0] - radius,
-            gaussian.position[1] - radius,
-            gaussian.position[2] - radius,
-        ],
-        [
-            gaussian.position[0] + radius,
-            gaussian.position[1] + radius,
-            gaussian.position[2] + radius,
-        ],
-    ))
+    debug_assert!(radius >= 0.0);
+    let min = [
+        gaussian.position[0] - radius,
+        gaussian.position[1] - radius,
+        gaussian.position[2] - radius,
+    ];
+    let max = [
+        gaussian.position[0] + radius,
+        gaussian.position[1] + radius,
+        gaussian.position[2] + radius,
+    ];
+    debug_assert!(min[0] <= max[0]);
+    Some((min, max))
 }
 
 fn triangle_bounds(triangle: &crate::primitive::SoftTriangle) -> Option<(Vec3, Vec3)> {
@@ -236,6 +237,8 @@ fn triangle_bounds(triangle: &crate::primitive::SoftTriangle) -> Option<(Vec3, V
             max[2].max(vertex[2]),
         ];
     }
+    debug_assert!(min[0] <= max[0]);
+    debug_assert!(min[2] <= max[2]);
     Some((min, max))
 }
 
@@ -244,6 +247,7 @@ fn build_set(
     chunk_size: f32,
     bounds: impl Fn(usize) -> Option<(Vec3, Vec3)>,
 ) -> Result<SetChunks, SplatError> {
+    debug_assert!(chunk_size.is_finite() && chunk_size > 0.0);
     let mut global_min = [f32::INFINITY; 3];
     let mut global_max = [f32::NEG_INFINITY; 3];
     let mut any = false;
@@ -266,7 +270,7 @@ fn build_set(
         return Ok(SetChunks::empty(primitive_count));
     }
     let dims = grid_dims(global_min, global_max, chunk_size)?;
-    let total = dims[0] * dims[1] * dims[2];
+    let total = dims[0].saturating_mul(dims[1]).saturating_mul(dims[2]);
     if total > MAX_CHUNKS {
         return Err(SplatError::InvalidChunking {
             detail: "chunk grid exceeds the bounded chunk budget",
@@ -287,11 +291,18 @@ fn build_set(
             axis_index(centre[1], global_min[1], chunk_size, dims[1]),
             axis_index(centre[2], global_min[2], chunk_size, dims[2]),
         ];
-        let linear = (axis[2] * dims[1] + axis[1]) * dims[0] + axis[0];
+        let linear = axis[2]
+            .saturating_mul(dims[1])
+            .saturating_add(axis[1])
+            .saturating_mul(dims[0])
+            .saturating_add(axis[0]);
         let chunk = &mut chunks[linear];
         chunk.include(min, max);
-        chunk.indices.push(index as u32);
+        if let Ok(prim_idx) = u32::try_from(index) {
+            chunk.indices.push(prim_idx);
+        }
     }
+    debug_assert_eq!(chunks.len(), total);
     Ok(SetChunks {
         primitive_count,
         chunks,
@@ -328,9 +339,11 @@ pub(crate) fn chunk_may_be_visible(
     viewport: Viewport,
     chunk: &Chunk,
 ) -> bool {
+    debug_assert!(viewport.width > 0 && viewport.height > 0);
     if chunk.is_empty() {
         return false;
     }
+    debug_assert!(camera.far > view.near);
     let mut any_in_front = false;
     let mut any_within_far = false;
     let mut straddles_near = false;

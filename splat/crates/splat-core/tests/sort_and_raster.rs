@@ -65,7 +65,7 @@ fn opaque_mesh_never_sorts() {
     assert_eq!(sorted.order(0), Some(&splat_core::SortOrder::Submission));
     assert!(!sorted.is_sorted(0));
     assert!(sorted.indices(0).is_none());
-    assert_eq!(scene.capabilities().needs_sort, false);
+    assert!(!scene.capabilities().needs_sort);
     assert!(scene.capabilities().has_opaque_mesh);
 }
 

@@ -264,7 +264,7 @@ fn gaussian_gpu_matches_cpu_raster() {
     .expect("cpu raster");
     let cpu = cpu.as_raw();
     assert!(coverage(&gpu) > 0, "GPU frame is empty");
-    assert!(coverage(&cpu) > 0, "CPU frame is empty");
+    assert!(coverage(cpu) > 0, "CPU frame is empty");
     let error = mean_absolute_error(cpu, &gpu);
     eprintln!("gaussian MAE = {error:.2}/255");
     assert!(
