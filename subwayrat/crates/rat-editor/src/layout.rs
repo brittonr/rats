@@ -68,25 +68,29 @@ impl LineLayout {
         let mut col = layout.prefix_cells;
         let mut graphemes = painted_graphemes(line).peekable();
 
-        while let Some((start, grapheme)) = graphemes.next() {
+        for _ in 0..=line.len() {
+            let Some((start, grapheme)) = graphemes.next() else {
+                break;
+            };
             if is_blank(grapheme) {
-                col += layout.blank_cells(col, grapheme);
+                col = col.saturating_add(layout.blank_cells(col, grapheme));
                 continue;
             }
             // `grapheme` begins a word; measure all of it before placing any of it.
-            let word_cells = layout.cells(grapheme)
-                + graphemes
+            let word_cells = layout.cells(grapheme).saturating_add(
+                graphemes
                     .clone()
                     .take_while(|(_, next)| !is_blank(next))
                     .map(|(_, next)| layout.cells(next))
-                    .sum::<usize>();
-            let row_has_text = col
+                    .sum::<usize>(),
+            );
+            let is_row_occupied = col
                 > if layout.row_starts.is_empty() {
                     layout.prefix_cells
                 } else {
                     0
                 };
-            if row_has_text && col + word_cells > width && word_cells <= width {
+            if is_row_occupied && col.saturating_add(word_cells) > width && word_cells <= width {
                 layout.row_starts.push(start);
                 col = 0;
             }
@@ -95,6 +99,7 @@ impl LineLayout {
                 col = layout.place(col, byte, next);
             }
         }
+        debug_assert!(layout.rows() >= 1);
         layout
     }
 
@@ -107,7 +112,11 @@ impl LineLayout {
     /// Cells a blank covers at `col`: none once it no longer fits (it hangs past the row).
     fn blank_cells(&self, col: usize, blank: &str) -> usize {
         let cells = self.cells(blank);
-        if col + cells > self.width { 0 } else { cells }
+        if col.saturating_add(cells) > self.width {
+            0
+        } else {
+            cells
+        }
     }
 
     /// Cells `grapheme` covers on the row it was placed on, starting at `col`.
@@ -126,16 +135,16 @@ impl LineLayout {
         if cells == 0 {
             return col;
         }
-        if col + cells > self.width {
+        if col.saturating_add(cells) > self.width {
             self.row_starts.push(byte);
             return cells;
         }
-        col + cells
+        col.saturating_add(cells)
     }
 
     /// Visual rows the line occupies: at least one, even for an empty line.
     pub(crate) fn rows(&self) -> usize {
-        self.row_starts.len() + 1
+        self.row_starts.len().saturating_add(1)
     }
 
     /// Byte range of the text on visual `row`, which must be below [`Self::rows`].
@@ -154,11 +163,11 @@ impl LineLayout {
         let start = self.row_range(row, line.len()).start;
         let mut col = if row == 0 { self.prefix_cells } else { 0 };
         for (_, grapheme) in painted_graphemes(&line[start..byte]) {
-            col += self.advance(col, grapheme);
+            col = col.saturating_add(self.advance(col, grapheme));
         }
         if col >= self.width {
             CellPosition {
-                row: row + 1,
+                row: row.saturating_add(1),
                 col: 0,
             }
         } else {
@@ -170,6 +179,7 @@ impl LineLayout {
     /// the start of the next row (or the end of the line) for a click past the row's text, and
     /// the start of the text for a click on the prompt.
     pub(crate) fn byte_at(&self, line: &str, target: CellPosition) -> usize {
+        debug_assert!(self.width > 0);
         if target.row >= self.rows() {
             return line.len();
         }
@@ -184,11 +194,14 @@ impl LineLayout {
         }
         for (offset, grapheme) in painted_graphemes(&line[range.clone()]) {
             let cells = self.advance(col, grapheme);
-            if target.col < col + cells {
-                return range.start + offset;
+            if target.col < col.saturating_add(cells) {
+                let selected = range.start.saturating_add(offset);
+                debug_assert!(selected <= line.len());
+                return selected;
             }
-            col += cells;
+            col = col.saturating_add(cells);
         }
+        debug_assert!(range.end <= line.len());
         range.end
     }
 }

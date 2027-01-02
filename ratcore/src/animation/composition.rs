@@ -288,17 +288,7 @@ struct ScheduledClip {
 pub fn validate_animation_plan(raw: RawAnimationPlan) -> AnimationPlanValidation {
     let (node_indexes, mut diagnostics) = validate_plan_structure(&raw);
     if diagnostics.is_empty() {
-        let mut visiting = BTreeSet::new();
-        let mut visited = BTreeSet::new();
-        validate_depth_and_cycles(
-            &raw.root,
-            1,
-            &raw,
-            &node_indexes,
-            &mut visiting,
-            &mut visited,
-            &mut diagnostics,
-        );
+        validate_depth_and_cycles(&raw, &node_indexes, &mut diagnostics);
     }
     let full_motion_span = if diagnostics.is_empty() {
         validate_full_motion_schedule(&raw, &node_indexes, &mut diagnostics)
@@ -423,12 +413,14 @@ fn validate_full_motion_schedule(
     let span = derive_schedule(
         &raw.root,
         0,
-        AnimationMotionPreference::FullMotion,
-        &raw.nodes,
-        node_indexes,
+        ScheduleInputs {
+            preference: AnimationMotionPreference::FullMotion,
+            nodes: &raw.nodes,
+            indexes: node_indexes,
+            leaf_limit: raw.limits.samples,
+        },
         &mut schedule,
         &mut order,
-        raw.limits.samples,
     );
     // Check the bound first: shared subtrees (a node referenced by several parents) can
     // expand to far more leaves than the plan has nodes, so derivation stops once the
@@ -457,12 +449,14 @@ fn validate_full_motion_schedule(
     let reduced_span = derive_schedule(
         &raw.root,
         0,
-        AnimationMotionPreference::ReducedMotion,
-        &raw.nodes,
-        node_indexes,
+        ScheduleInputs {
+            preference: AnimationMotionPreference::ReducedMotion,
+            nodes: &raw.nodes,
+            indexes: node_indexes,
+            leaf_limit: raw.limits.samples,
+        },
         &mut reduced_schedule,
         &mut reduced_order,
-        raw.limits.samples,
     );
     if reduced_span.is_some() {
         let mut reduced_conflicts = Vec::new();
@@ -476,124 +470,257 @@ fn validate_full_motion_schedule(
     Some(span)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn validate_depth_and_cycles(
-    node_id: &AnimationNodeId,
-    depth: usize,
-    raw: &RawAnimationPlan,
-    indexes: &BTreeMap<AnimationNodeId, usize>,
-    visiting: &mut BTreeSet<AnimationNodeId>,
-    visited: &mut BTreeSet<AnimationNodeId>,
-    diagnostics: &mut Vec<AnimationCompositionDiagnostic>,
-) {
-    if depth > raw.limits.depth {
-        diagnostics.push(AnimationCompositionDiagnostic::new(
-            AnimationCompositionDiagnosticCode::StructureLimit,
-            node_id.as_str(),
-            "animation plan depth exceeds the limit",
-        ));
-        return;
-    }
-    if visited.contains(node_id) {
-        return;
-    }
-    if !visiting.insert(node_id.clone()) {
-        diagnostics.push(AnimationCompositionDiagnostic::new(
-            AnimationCompositionDiagnosticCode::Cycle,
-            node_id.as_str(),
-            "animation plan contains a cycle",
-        ));
-        return;
-    }
-    let node = &raw.nodes[indexes[node_id]];
-    for child in node.children() {
-        validate_depth_and_cycles(
-            child,
-            depth + 1,
-            raw,
-            indexes,
-            visiting,
-            visited,
-            diagnostics,
-        );
-    }
-    visiting.remove(node_id);
-    visited.insert(node_id.clone());
+enum DepthTraversalStep<'a> {
+    Enter {
+        node_id: &'a AnimationNodeId,
+        depth: usize,
+    },
+    Exit(&'a AnimationNodeId),
 }
 
-#[allow(clippy::too_many_arguments)]
-fn derive_schedule(
-    node_id: &AnimationNodeId,
-    start: u64,
-    preference: AnimationMotionPreference,
-    nodes: &[AnimationPlanNode],
+fn validate_depth_and_cycles(
+    raw: &RawAnimationPlan,
     indexes: &BTreeMap<AnimationNodeId, usize>,
+    diagnostics: &mut Vec<AnimationCompositionDiagnostic>,
+) {
+    let mut visiting = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    let mut stack = vec![DepthTraversalStep::Enter {
+        node_id: &raw.root,
+        depth: 1,
+    }];
+    while let Some(step) = stack.pop() {
+        match step {
+            DepthTraversalStep::Enter { node_id, depth } => {
+                if depth > raw.limits.depth {
+                    diagnostics.push(AnimationCompositionDiagnostic::new(
+                        AnimationCompositionDiagnosticCode::StructureLimit,
+                        node_id.as_str(),
+                        "animation plan depth exceeds the limit",
+                    ));
+                    continue;
+                }
+                if visited.contains(node_id) {
+                    continue;
+                }
+                if !visiting.insert(node_id.clone()) {
+                    diagnostics.push(AnimationCompositionDiagnostic::new(
+                        AnimationCompositionDiagnosticCode::Cycle,
+                        node_id.as_str(),
+                        "animation plan contains a cycle",
+                    ));
+                    continue;
+                }
+                stack.push(DepthTraversalStep::Exit(node_id));
+                let next_depth = depth.saturating_add(1);
+                let node = &raw.nodes[indexes[node_id]];
+                for child in node.children().iter().rev() {
+                    stack.push(DepthTraversalStep::Enter {
+                        node_id: child,
+                        depth: next_depth,
+                    });
+                }
+            }
+            DepthTraversalStep::Exit(node_id) => {
+                visiting.remove(node_id);
+                visited.insert(node_id.clone());
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ScheduleInputs<'a> {
+    preference: AnimationMotionPreference,
+    nodes: &'a [AnimationPlanNode],
+    indexes: &'a BTreeMap<AnimationNodeId, usize>,
+    leaf_limit: usize,
+}
+
+enum ScheduleFrame<'a> {
+    Sequence {
+        children: &'a [AnimationNodeId],
+        next_index: usize,
+        cursor: u64,
+        total: u64,
+    },
+    Parallel {
+        children: &'a [AnimationNodeId],
+        next_index: usize,
+        start: u64,
+        longest: u64,
+    },
+    Stagger {
+        children: &'a [AnimationNodeId],
+        next_index: usize,
+        start: u64,
+        offset_ms: u64,
+        pending_offset: u64,
+        longest: u64,
+    },
+}
+
+enum FrameStep<'a> {
+    Enter(&'a AnimationNodeId, u64),
+    Completed(u64),
+}
+
+impl<'a> ScheduleFrame<'a> {
+    fn record_child_span(&mut self, child_span: u64) -> Option<()> {
+        match self {
+            Self::Sequence { cursor, total, .. } => {
+                *cursor = cursor.checked_add(child_span)?;
+                *total = total.checked_add(child_span)?;
+            }
+            Self::Parallel { longest, .. } => {
+                *longest = (*longest).max(child_span);
+            }
+            Self::Stagger {
+                pending_offset,
+                longest,
+                ..
+            } => {
+                *longest = (*longest).max(pending_offset.checked_add(child_span)?);
+            }
+        }
+        Some(())
+    }
+
+    fn next_step(&mut self) -> Option<FrameStep<'a>> {
+        match self {
+            Self::Sequence {
+                children,
+                next_index,
+                cursor,
+                total,
+            } => match children.get(*next_index) {
+                Some(child) => {
+                    *next_index = next_index.checked_add(1)?;
+                    Some(FrameStep::Enter(child, *cursor))
+                }
+                None => Some(FrameStep::Completed(*total)),
+            },
+            Self::Parallel {
+                children,
+                next_index,
+                start,
+                longest,
+            } => match children.get(*next_index) {
+                Some(child) => {
+                    *next_index = next_index.checked_add(1)?;
+                    Some(FrameStep::Enter(child, *start))
+                }
+                None => Some(FrameStep::Completed(*longest)),
+            },
+            Self::Stagger {
+                children,
+                next_index,
+                start,
+                offset_ms,
+                pending_offset,
+                longest,
+            } => {
+                let index = *next_index;
+                match children.get(index) {
+                    Some(child) => {
+                        let child_offset = offset_ms.checked_mul(u64::try_from(index).ok()?)?;
+                        let child_start = start.checked_add(child_offset)?;
+                        *pending_offset = child_offset;
+                        *next_index = index.checked_add(1)?;
+                        Some(FrameStep::Enter(child, child_start))
+                    }
+                    None => Some(FrameStep::Completed(*longest)),
+                }
+            }
+        }
+    }
+}
+
+fn enter_schedule_node<'a>(
+    node: &'a AnimationPlanNode,
+    current_start: u64,
+    inputs: ScheduleInputs<'a>,
     schedule: &mut Vec<ScheduledClip>,
     order: &mut usize,
-    leaf_limit: usize,
-) -> Option<u64> {
-    let node = &nodes[indexes[node_id]];
+) -> Option<Result<ScheduleFrame<'a>, u64>> {
     match node {
         AnimationPlanNode::Clip { id, clip } => {
-            let span = effective_clip_span(clip, preference)?;
+            let span = effective_clip_span(clip, inputs.preference)?;
             schedule.push(ScheduledClip {
                 node_id: id.clone(),
                 clip: clip.clone(),
                 order: *order,
-                start,
+                start: current_start,
                 span,
-                preference,
+                preference: inputs.preference,
             });
             *order = order.checked_add(1)?;
-            if schedule.len() > leaf_limit {
+            if schedule.len() > inputs.leaf_limit {
                 return None;
             }
-            Some(span)
+            Some(Err(span))
         }
-        AnimationPlanNode::Sequence { children, .. } => {
-            let mut cursor = start;
-            let mut total = 0_u64;
-            for child in children {
-                let span = derive_schedule(
-                    child, cursor, preference, nodes, indexes, schedule, order, leaf_limit,
-                )?;
-                cursor = cursor.checked_add(span)?;
-                total = total.checked_add(span)?;
-            }
-            Some(total)
-        }
-        AnimationPlanNode::Parallel { children, .. } => {
-            let mut longest = 0_u64;
-            for child in children {
-                let span = derive_schedule(
-                    child, start, preference, nodes, indexes, schedule, order, leaf_limit,
-                )?;
-                longest = longest.max(span);
-            }
-            Some(longest)
-        }
+        AnimationPlanNode::Sequence { children, .. } => Some(Ok(ScheduleFrame::Sequence {
+            children,
+            next_index: 0,
+            cursor: current_start,
+            total: 0,
+        })),
+        AnimationPlanNode::Parallel { children, .. } => Some(Ok(ScheduleFrame::Parallel {
+            children,
+            next_index: 0,
+            start: current_start,
+            longest: 0,
+        })),
         AnimationPlanNode::Stagger {
             children, offset, ..
-        } => {
-            let mut longest = 0_u64;
-            for (index, child) in children.iter().enumerate() {
-                let child_offset = offset.as_millis().checked_mul(u64::try_from(index).ok()?)?;
-                let child_start = start.checked_add(child_offset)?;
-                let span = derive_schedule(
-                    child,
-                    child_start,
-                    preference,
-                    nodes,
-                    indexes,
-                    schedule,
-                    order,
-                    leaf_limit,
-                )?;
-                longest = longest.max(child_offset.checked_add(span)?);
+        } => Some(Ok(ScheduleFrame::Stagger {
+            children,
+            next_index: 0,
+            start: current_start,
+            offset_ms: offset.as_millis(),
+            pending_offset: 0,
+            longest: 0,
+        })),
+    }
+}
+
+fn derive_schedule(
+    node_id: &AnimationNodeId,
+    start: u64,
+    inputs: ScheduleInputs<'_>,
+    schedule: &mut Vec<ScheduledClip>,
+    order: &mut usize,
+) -> Option<u64> {
+    let mut stack: Vec<ScheduleFrame<'_>> = Vec::new();
+    let mut pending_enter = Some((node_id, start));
+    let mut last_span: Option<u64> = None;
+
+    while pending_enter.is_some() || !stack.is_empty() {
+        if let Some((current_id, current_start)) = pending_enter.take() {
+            let node = &inputs.nodes[inputs.indexes[current_id]];
+            match enter_schedule_node(node, current_start, inputs, schedule, order)? {
+                Ok(frame) => stack.push(frame),
+                Err(span) => last_span = Some(span),
             }
-            Some(longest)
+            continue;
+        }
+        let Some(frame) = stack.last_mut() else {
+            break;
+        };
+        if let Some(child_span) = last_span.take() {
+            frame.record_child_span(child_span)?;
+        }
+        match frame.next_step()? {
+            FrameStep::Enter(child, child_start) => pending_enter = Some((child, child_start)),
+            FrameStep::Completed(completed) => {
+                stack.pop();
+                last_span = Some(completed);
+            }
         }
     }
+
+    last_span
 }
 
 fn effective_clip_span(clip: &AnimationClip, preference: AnimationMotionPreference) -> Option<u64> {
@@ -622,7 +749,7 @@ fn validate_schedule_conflicts(
     diagnostics: &mut Vec<AnimationCompositionDiagnostic>,
 ) {
     for (index, left) in schedule.iter().enumerate() {
-        for right in &schedule[index + 1..] {
+        for right in &schedule[index.saturating_add(1)..] {
             let same_channel = left.clip.target_id == right.clip.target_id
                 && left.clip.effect_family == right.clip.effect_family;
             let left_end = left.start.saturating_add(left.span);
@@ -1013,12 +1140,14 @@ fn evaluate_group(
     let Some(root_span) = derive_schedule(
         &player.plan.root,
         0,
-        player.motion_preference,
-        &player.plan.nodes,
-        &indexes,
+        ScheduleInputs {
+            preference: player.motion_preference,
+            nodes: &player.plan.nodes,
+            indexes: &indexes,
+            leaf_limit: player.plan.limits.samples,
+        },
         &mut schedule,
         &mut order,
-        player.plan.limits.samples,
     ) else {
         return invalid_group_outcome(
             &player,
@@ -1228,12 +1357,15 @@ fn composition_clip_sample(clip: &ScheduledClip, local: u64) -> AnimationSample 
     let iteration = if completed {
         iterations.saturating_sub(1)
     } else {
-        u32::try_from(active / duration).unwrap_or(iterations.saturating_sub(1))
+        active
+            .checked_div(duration)
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or_else(|| iterations.saturating_sub(1))
     };
     let iteration_elapsed = if completed {
         duration
     } else {
-        active % duration
+        active.checked_rem(duration).unwrap_or(0)
     };
     let direction = clip.clip.playback.direction_for(iteration);
     let linear = normalize_progress_millis(iteration_elapsed, duration);

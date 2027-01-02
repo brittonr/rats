@@ -18,15 +18,25 @@ const MAX_HISTORY: usize = 100;
 
 #[derive(Debug, Clone)]
 pub(crate) struct SavedDraft {
-    lines: Vec<String>,
-    cursor_line: usize,
-    cursor_col: usize,
+    pub(crate) lines: Vec<String>,
+    pub(crate) cursor_line: usize,
+    pub(crate) cursor_col: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) enum HistoryCursor {
+    #[default]
+    Live,
+    Browsing {
+        index: usize,
+        saved_draft: SavedDraft,
+    },
 }
 
 pub(crate) fn clamp_column_to_char_boundary(line: &str, column: usize) -> usize {
     let mut column = column.min(line.len());
     while column > 0 && !line.is_char_boundary(column) {
-        column -= 1;
+        column = column.saturating_sub(1);
     }
     column
 }
@@ -38,8 +48,7 @@ pub struct Editor {
     pub(crate) cursor_line: usize,
     pub(crate) cursor_col: usize,
     pub(crate) history: VecDeque<String>,
-    pub(crate) history_index: Option<usize>,
-    pub(crate) saved_draft: Option<SavedDraft>,
+    pub(crate) history_cursor: HistoryCursor,
 }
 
 impl Default for Editor {
@@ -55,8 +64,7 @@ impl Editor {
             cursor_line: 0,
             cursor_col: 0,
             history: VecDeque::new(),
-            history_index: None,
-            saved_draft: None,
+            history_cursor: HistoryCursor::Live,
         }
     }
 
@@ -86,6 +94,9 @@ impl Editor {
     /// Set cursor position, clamping to the buffer and snapping byte offsets
     /// inside UTF-8 characters to the preceding boundary.
     pub fn set_cursor(&mut self, line: usize, col: usize) {
+        if self.lines.is_empty() {
+            self.lines.push(String::new());
+        }
         self.cursor_line = line.min(self.lines.len().saturating_sub(1));
         self.cursor_col = clamp_column_to_char_boundary(&self.lines[self.cursor_line], col);
     }
@@ -122,8 +133,7 @@ impl Editor {
         self.lines = vec![String::new()];
         self.cursor_line = 0;
         self.cursor_col = 0;
-        self.history_index = None;
-        self.saved_draft = None;
+        self.history_cursor = HistoryCursor::Live;
     }
 }
 
@@ -819,5 +829,41 @@ mod cursor_reconciliation_tests {
 
         assert_eq!(editor.content(), ["a"]);
         assert_eq!(editor.cursor_col(), 1);
+    }
+
+    #[test]
+    fn set_cursor_on_emptied_line_buffer_recovers_without_panicking() {
+        let mut editor = Editor::new();
+        editor.content_mut().clear();
+
+        editor.set_cursor(4, 12);
+
+        assert_eq!(editor.line_count(), 1);
+        assert_eq!(editor.cursor_line(), 0);
+        assert_eq!(editor.cursor_col(), 0);
+        assert_eq!(editor.content(), [""]);
+    }
+
+    #[test]
+    fn editing_during_history_browse_returns_to_live_and_drops_saved_draft() {
+        let mut editor = Editor::new();
+        editor.insert_str("first");
+        assert_eq!(editor.submit().as_deref(), Some("first"));
+        editor.insert_str("draft");
+
+        editor.history_up();
+        assert!(matches!(
+            editor.history_cursor,
+            HistoryCursor::Browsing { index: 0, .. }
+        ));
+
+        editor.insert_char('!');
+        assert!(matches!(editor.history_cursor, HistoryCursor::Live));
+        assert_eq!(editor.content(), ["first!"]);
+
+        // Moving down in Live mode is a no-op and does not resurrect the old draft.
+        editor.history_down();
+        assert!(matches!(editor.history_cursor, HistoryCursor::Live));
+        assert_eq!(editor.content(), ["first!"]);
     }
 }

@@ -49,6 +49,7 @@ impl Editor {
 
         // `content_mut` may have removed lines under the cached cursor since the last edit.
         let (cursor_line, cursor_col) = self.reconciled_cursor();
+        debug_assert!(cursor_line < self.lines.len());
         let mut visual_row: usize = 0;
 
         // Count visual rows from lines before the cursor line
@@ -71,22 +72,27 @@ impl Editor {
         };
         let line = &self.lines[cursor_line];
         let cursor_col = clamp_column_to_char_boundary(line, cursor_col);
+        debug_assert!(line.is_char_boundary(cursor_col));
         let position = line_layout(line, width, prefix_len).cursor(line, cursor_col);
+        let col = saturating_usize_to_u16(position.col);
+        let row = saturating_usize_to_u16(visual_row.saturating_add(position.row));
 
-        (
-            position.col.min(usize::from(u16::MAX)) as u16,
-            visual_row
-                .saturating_add(position.row)
-                .min(usize::from(u16::MAX)) as u16,
-        )
+        (col, row)
     }
+}
+
+fn saturating_usize_to_u16(value: usize) -> u16 {
+    let Ok(converted) = u16::try_from(value) else {
+        return u16::MAX;
+    };
+    converted
 }
 
 /// `text` cut after the last grapheme that keeps it within `max_cells` terminal cells.
 fn clip_to_cells(text: &str, max_cells: usize) -> &str {
-    let mut used = 0;
+    let mut used = 0usize;
     for (byte, grapheme) in text.grapheme_indices(true) {
-        used += usize::from(grapheme.cell_width());
+        used = used.saturating_add(usize::from(grapheme.cell_width()));
         if used > max_cells {
             return &text[..byte];
         }
@@ -104,7 +110,8 @@ fn visual_rows<'a>(
     indicator_cells: usize,
     width: usize,
 ) -> Vec<Line<'a>> {
-    let mut rows = Vec::new();
+    debug_assert!(width > 0);
+    let mut rows = Vec::with_capacity(editor.content().len());
     for (index, line) in editor.content().iter().enumerate() {
         let (prefix, prefix_cells) = if index == 0 {
             (indicator, indicator_cells)
@@ -114,8 +121,9 @@ fn visual_rows<'a>(
         let layout = line_layout(line, width, prefix_cells);
         let reserved = usable_prefix_cells(width, prefix_cells);
         let shown = clip_to_cells(prefix, reserved);
-        let padding = reserved - usize::from(shown.cell_width());
+        let padding = reserved.saturating_sub(usize::from(shown.cell_width()));
 
+        rows.reserve(layout.rows());
         for row in 0..layout.rows() {
             let text = &line[layout.row_range(row, line.len())];
             if row > 0 {
@@ -130,6 +138,7 @@ fn visual_rows<'a>(
             rows.push(Line::from(spans));
         }
     }
+    debug_assert!(rows.len() >= editor.content().len());
     rows
 }
 
@@ -147,20 +156,21 @@ pub fn render_editor(
     let _span = tracing::info_span!(
         "tui.widget_render",
         component = "rat-editor",
-        lines = editor.lines.len() as u64
+        lines = u64::try_from(editor.lines.len()).unwrap_or(u64::MAX)
     )
     .entered();
-    let inner_width = area.width.saturating_sub(2) as usize; // subtract left+right border
+    let inner_width = usize::from(area.width.saturating_sub(2)); // subtract left+right border
     let indicator_cells = usize::from(indicator.cell_width());
+    debug_assert!(inner_width <= usize::from(area.width));
     let lines = if inner_width == 0 {
         Vec::new()
     } else {
         visual_rows(editor, indicator, indicator_cells, inner_width)
     };
 
-    let block = Block::default()
+    let block = Block::new()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(border_color))
+        .border_style(Style::new().fg(border_color))
         .title(title);
 
     // Every row already fits the inner width, so the paragraph must not wrap it again.
@@ -172,6 +182,7 @@ pub fn render_editor(
     // The paragraph clips content outside `area`; the backend cursor must follow the same rule.
     let cursor = editor.visual_cursor_position(inner_width, indicator_cells);
     if let Some(position) = visible_cursor_position(area, cursor) {
+        debug_assert!(position.0 < area.x.saturating_add(area.width));
         frame.set_cursor_position(position);
     }
 }
