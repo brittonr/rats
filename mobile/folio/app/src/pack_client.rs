@@ -26,6 +26,7 @@ pub const MAX_OFFLINE_PARTS: usize = 2048;
 
 #[cfg(target_os = "android")]
 pub use playback::import;
+#[cfg(any(target_os = "android", test))]
 pub use playback::{Need, Start, prepare};
 pub use playback::offline::remove;
 pub use playback::offline::{DownloadProgress, download};
@@ -670,11 +671,12 @@ mod playback {
         result
     }
 
-    /// One background worker keeps at most one unplayed audio part in flight.
-    /// Requests dedupe on the exact generation, and a new book or voice retires
-    /// queued work and stops an obsolete transfer between chunks.
+    /// One bounded-channel actor keeps at most one unplayed audio part in flight.
+    /// Requests dedupe on the exact generation, cap the pending queue with
+    /// latest-wins semantics, and a new book or voice immediately retires queued
+    /// work and stops an obsolete transfer between chunks.
     #[cfg_attr(test, allow(dead_code))]
-    mod warm {
+    pub(super) mod warm {
         use super::{
             Fetch, Remote, cache, fetch_part_checked, file_matches, manifest, publish,
         };
@@ -683,9 +685,11 @@ mod playback {
         use std::collections::{HashSet, VecDeque};
         use std::io::Write;
         use std::path::{Path, PathBuf};
-        use std::sync::{Condvar, LazyLock, Mutex, Once};
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::sync::{Arc, LazyLock, Mutex, mpsc};
 
-        const MAX_QUEUED: usize = 8;
+        pub(super) const MAX_QUEUED: usize = 8;
+        const CHANNEL_CAPACITY: usize = MAX_QUEUED * 2;
 
         #[derive(Clone, Debug, PartialEq, Eq, Hash)]
         struct Key {
@@ -734,104 +738,179 @@ mod playback {
             }
         }
 
+        /// Tracks the active `(root, sha, voice)` focus so an in-flight chunked
+        /// download stops immediately on scope change without waiting for the
+        /// actor loop to drain its channel.
         #[derive(Default)]
-        struct State {
-            queue: VecDeque<WarmRequest>,
-            pending: HashSet<Key>,
-            running: HashSet<Key>,
-            scope: Option<Scope>,
+        pub(super) struct ScopeTracker {
+            generation: AtomicU64,
+            scope: Mutex<Option<Scope>>,
         }
 
-        static STATE: LazyLock<(Mutex<State>, Condvar)> =
-            LazyLock::new(|| (Mutex::new(State::default()), Condvar::new()));
-
-        fn ensure_worker() {
-            static START: Once = Once::new();
-            START.call_once(|| {
-                if let Err(error) = std::thread::Builder::new()
-                    .name("folio-audio-warm".into())
-                    .spawn(worker)
-                {
-                    log::warn!("Could not start the audio warming worker: {error}");
+        impl ScopeTracker {
+            fn set_focus(&self, scope: Scope) -> bool {
+                let mut guard = self
+                    .scope
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let changed = guard.as_ref() != Some(&scope);
+                if changed {
+                    *guard = Some(scope);
+                    self.generation.fetch_add(1, Ordering::Release);
                 }
-            });
+                changed
+            }
+
+            fn ensure_scope(&self, scope: Scope) -> bool {
+                let mut guard = self
+                    .scope
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                match guard.as_ref() {
+                    Some(current) if *current != scope => false,
+                    Some(_) => true,
+                    None => {
+                        *guard = Some(scope);
+                        self.generation.fetch_add(1, Ordering::Release);
+                        true
+                    }
+                }
+            }
+
+            pub(super) fn is_current(&self, job: &WarmRequest) -> bool {
+                let guard = self
+                    .scope
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                guard.as_ref().is_some_and(|scope| {
+                    scope.root == job.root && scope.sha == job.sha && scope.voice == job.voice
+                })
+            }
+
+            fn matches_scope(&self, job: &WarmRequest) -> bool {
+                self.is_current(job)
+            }
         }
 
-        fn lock_state() -> std::sync::MutexGuard<'static, State> {
-            STATE.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        enum WarmCommand {
+            Focus,
+            Ahead(WarmRequest),
         }
+
+        /// Bounded single-worker actor for background audio pack warming.
+        pub(super) struct PackClientActor {
+            tx: mpsc::SyncSender<WarmCommand>,
+            tracker: Arc<ScopeTracker>,
+        }
+
+        impl PackClientActor {
+            fn spawn() -> Self {
+                Self::spawn_with_handler("folio-audio-warm", |job, tracker| {
+                    if let Err(error) = warm_one(job, tracker) {
+                        log::debug!("Could not warm audio ahead: {error}");
+                    }
+                })
+            }
+
+            pub(super) fn spawn_with_handler<F>(name: &str, mut handler: F) -> Self
+            where
+                F: FnMut(&WarmRequest, &ScopeTracker) + Send + 'static,
+            {
+                let (tx, rx) = mpsc::sync_channel::<WarmCommand>(CHANNEL_CAPACITY);
+                let tracker = Arc::new(ScopeTracker::default());
+                let worker_tracker = tracker.clone();
+                if let Err(error) = std::thread::Builder::new()
+                    .name(name.into())
+                    .spawn(move || {
+                        let mut queue: VecDeque<WarmRequest> = VecDeque::new();
+                        let mut queued_keys: HashSet<Key> = HashSet::new();
+                        let ingest = |cmd: WarmCommand,
+                                      queue: &mut VecDeque<WarmRequest>,
+                                      queued_keys: &mut HashSet<Key>,
+                                      tracker: &ScopeTracker| {
+                            match cmd {
+                                WarmCommand::Focus => {
+                                    queue.retain(|item| tracker.matches_scope(item));
+                                    queued_keys.clear();
+                                    for item in queue.iter() {
+                                        queued_keys.insert(item.key());
+                                    }
+                                }
+                                WarmCommand::Ahead(request) => {
+                                    if !tracker.matches_scope(&request) {
+                                        return;
+                                    }
+                                    let key = request.key();
+                                    if queued_keys.contains(&key) {
+                                        return;
+                                    }
+                                    // Bounded latest-wins queue: evict the oldest
+                                    // queued request when full.
+                                    while queue.len() >= MAX_QUEUED {
+                                        if let Some(evicted) = queue.pop_front() {
+                                            queued_keys.remove(&evicted.key());
+                                        }
+                                    }
+                                    queued_keys.insert(key);
+                                    queue.push_back(request);
+                                }
+                            }
+                        };
+
+                        while let Ok(first) = rx.recv() {
+                            ingest(first, &mut queue, &mut queued_keys, &worker_tracker);
+                            while let Ok(cmd) = rx.try_recv() {
+                                ingest(cmd, &mut queue, &mut queued_keys, &worker_tracker);
+                            }
+                            while let Some(job) = queue.pop_front() {
+                                queued_keys.remove(&job.key());
+                                // Drain any newly arrived focus/ahead commands before
+                                // starting the next network transfer.
+                                while let Ok(cmd) = rx.try_recv() {
+                                    ingest(cmd, &mut queue, &mut queued_keys, &worker_tracker);
+                                }
+                                if worker_tracker.is_current(&job) {
+                                    handler(&job, &worker_tracker);
+                                }
+                            }
+                        }
+                    })
+                {
+                    log::warn!("Could not start the audio warming actor: {error}");
+                }
+                Self { tx, tracker }
+            }
+
+            pub(super) fn focus(&self, root: &Path, sha: &str, voice: &str) {
+                let scope = Scope {
+                    root: root.to_owned(),
+                    sha: sha.to_owned(),
+                    voice: voice.to_owned(),
+                };
+                if self.tracker.set_focus(scope) {
+                    let _ = self.tx.try_send(WarmCommand::Focus);
+                }
+            }
+
+            pub(super) fn ahead(&self, request: WarmRequest) {
+                if request.server.is_empty() {
+                    return;
+                }
+                if !self.tracker.ensure_scope(request.scope()) {
+                    return;
+                }
+                let _ = self.tx.try_send(WarmCommand::Ahead(request));
+            }
+        }
+
+        static ACTOR: LazyLock<PackClientActor> = LazyLock::new(PackClientActor::spawn);
 
         pub(super) fn focus(root: &Path, sha: &str, voice: &str) {
-            let scope = Scope {
-                root: root.to_owned(),
-                sha: sha.to_owned(),
-                voice: voice.to_owned(),
-            };
-            let mut state = lock_state();
-            let changed = state.scope.as_ref() != Some(&scope);
-            if changed {
-                state.scope = Some(scope);
-                state.queue.clear();
-                state.pending.clear();
-            }
+            ACTOR.focus(root, sha, voice);
         }
 
         pub(super) fn ahead(request: WarmRequest) {
-            if request.server.is_empty() {
-                return;
-            }
-            let key = request.key();
-            {
-                let mut state = lock_state();
-                let scope = request.scope();
-                match state.scope.clone() {
-                    Some(current) if current != scope => return,
-                    Some(_) => {}
-                    None => state.scope = Some(scope),
-                }
-                if state.pending.contains(&key)
-                    || state.running.contains(&key)
-                    || state.queue.len() >= MAX_QUEUED
-                {
-                    return;
-                }
-                state.pending.insert(key);
-                state.queue.push_back(request);
-                STATE.1.notify_one();
-            }
-            ensure_worker();
-        }
-
-        fn worker() {
-            loop {
-                let job = {
-                    let mut state = lock_state();
-                    loop {
-                        if let Some(job) = state.queue.pop_front() {
-                            state.pending.remove(&job.key());
-                            state.running.insert(job.key());
-                            break job;
-                        }
-                        state = STATE
-                            .1
-                            .wait(state)
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    }
-                };
-                if is_current(&job)
-                    && let Err(error) = warm_one(&job)
-                {
-                    log::debug!("Could not warm audio ahead: {error}");
-                }
-                lock_state().running.remove(&job.key());
-            }
-        }
-
-        fn is_current(job: &WarmRequest) -> bool {
-            let state = lock_state();
-            state.scope.as_ref().is_some_and(|scope| {
-                scope.root == job.root && scope.sha == job.sha && scope.voice == job.voice
-            })
+            ACTOR.ahead(request);
         }
 
         /// The next part after `after`, crossing into later playable chapters.
@@ -882,7 +961,7 @@ mod playback {
             manifest(dir, &job.sha, &job.voice).ok()
         }
 
-        fn warm_one(job: &WarmRequest) -> Result<()> {
+        fn warm_one(job: &WarmRequest, tracker: &ScopeTracker) -> Result<()> {
             let dir = cache(&job.root, &job.sha, &job.voice);
             // A cached part ahead is already the buffer. Do not touch the
             // server just because a server happens to be configured.
@@ -904,7 +983,7 @@ mod playback {
             if file_matches(&path, part)? {
                 return Ok(());
             }
-            let keep_going = || is_current(job);
+            let keep_going = || tracker.is_current(job);
             if keep_going() {
                 match fetch_part_checked(&remote, &job.voice, part, &path, &keep_going)? {
                     Fetch::Complete => {}
@@ -924,20 +1003,25 @@ mod playback {
             after: &str,
             chapter_count: usize,
         ) -> Result<()> {
-            // The fixture drives warming synchronously; concurrent prepare tests
-            // must not change this worker's active scope.
-            focus(root, sha, voice);
-            warm_one(&WarmRequest {
+            let tracker = ScopeTracker::default();
+            tracker.set_focus(Scope {
                 root: root.to_owned(),
                 sha: sha.to_owned(),
                 voice: voice.to_owned(),
-                server: server.to_owned(),
-                spine,
-                after: after.to_owned(),
-                chapter_count,
-            })
+            });
+            warm_one(
+                &WarmRequest {
+                    root: root.to_owned(),
+                    sha: sha.to_owned(),
+                    voice: voice.to_owned(),
+                    server: server.to_owned(),
+                    spine,
+                    after: after.to_owned(),
+                    chapter_count,
+                },
+                &tracker,
+            )
         }
-
     }
 
     /// Explicit "Download for offline". One job at a time, one part at a time,
@@ -989,19 +1073,96 @@ mod playback {
             cancel: Arc<AtomicBool>,
         }
 
-        static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
-        static RUN: Mutex<()> = Mutex::new(());
+        /// Bounded single-concurrency coordinator for offline pack downloads
+        /// and cache removal, replacing scattered `ACTIVE`/`RUN` globals.
+        pub(super) struct OfflineDownloadCoordinator {
+            active: Mutex<Option<Active>>,
+            run: Mutex<()>,
+        }
 
-        struct ActiveGuard<'a> {
+        impl OfflineDownloadCoordinator {
+            pub(super) const fn new() -> Self {
+                Self {
+                    active: Mutex::new(None),
+                    run: Mutex::new(()),
+                }
+            }
+
+            /// Cancels any previous offline download, waits for its turn on the
+            /// single execution slot, and registers this run until the permit drops.
+            pub(super) fn acquire<'a>(
+                &'a self,
+                sha: &str,
+                voice: &str,
+                cancel: &Arc<AtomicBool>,
+            ) -> OfflinePermit<'a> {
+                {
+                    let mut slot = self
+                        .active
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    if let Some(previous) = slot.take() {
+                        previous.cancel.store(true, Ordering::Relaxed);
+                    }
+                }
+                let run = self
+                    .run
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                {
+                    let mut slot = self
+                        .active
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    *slot = Some(Active {
+                        sha: sha.to_owned(),
+                        voice: voice.to_owned(),
+                        cancel: cancel.clone(),
+                    });
+                }
+                OfflinePermit {
+                    coordinator: self,
+                    _run: run,
+                    sha: sha.to_owned(),
+                    voice: voice.to_owned(),
+                    cancel: cancel.clone(),
+                }
+            }
+
+            /// Cancels any active download matching `(sha, voice)` and waits for
+            /// the exclusive execution slot before removing files on disk.
+            pub(super) fn acquire_for_removal(&self, sha: &str, voice: &str) -> MutexGuard<'_, ()> {
+                {
+                    let slot = self
+                        .active
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    if let Some(active) = slot
+                        .as_ref()
+                        .filter(|active| active.sha == sha && active.voice == voice)
+                    {
+                        active.cancel.store(true, Ordering::Relaxed);
+                    }
+                }
+                self.run
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+            }
+        }
+
+        pub(super) struct OfflinePermit<'a> {
+            coordinator: &'a OfflineDownloadCoordinator,
             _run: MutexGuard<'a, ()>,
             sha: String,
             voice: String,
             cancel: Arc<AtomicBool>,
         }
 
-        impl Drop for ActiveGuard<'_> {
+        impl Drop for OfflinePermit<'_> {
             fn drop(&mut self) {
-                let mut slot = ACTIVE
+                let mut slot = self
+                    .coordinator
+                    .active
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 if slot.as_ref().is_some_and(|active| {
@@ -1014,33 +1175,7 @@ mod playback {
             }
         }
 
-        fn activate(sha: &str, voice: &str, cancel: &Arc<AtomicBool>) -> ActiveGuard<'static> {
-            {
-                let mut slot = ACTIVE
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                if let Some(previous) = slot.take() {
-                    previous.cancel.store(true, Ordering::Relaxed);
-                }
-            }
-            let run = RUN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            {
-                let mut slot = ACTIVE
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                *slot = Some(Active {
-                    sha: sha.to_owned(),
-                    voice: voice.to_owned(),
-                    cancel: cancel.clone(),
-                });
-            }
-            ActiveGuard {
-                _run: run,
-                sha: sha.to_owned(),
-                voice: voice.to_owned(),
-                cancel: cancel.clone(),
-            }
-        }
+        static OFFLINE: OfflineDownloadCoordinator = OfflineDownloadCoordinator::new();
 
         fn missing(error: &anyhow::Error) -> bool {
             error
@@ -1349,7 +1484,7 @@ mod playback {
             ensure!(!server.is_empty(), "Set an audio server to download this voice");
             ensure!(chapter_count > 0, "The EPUB has no chapters");
             let sha = audio::sha256(book_file)?;
-            let _active = activate(&sha, voice, cancel);
+            let _active = OFFLINE.acquire(&sha, voice, cancel);
             let dir = cache(root, &sha, voice);
             fs::create_dir_all(&dir)?;
             let remote = Remote::new(server, &sha)?;
@@ -1574,18 +1709,7 @@ mod playback {
                 "Invalid audio voice"
             );
             let sha = audio::sha256(book_file)?;
-            {
-                let slot = ACTIVE
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                if let Some(active) = slot
-                    .as_ref()
-                    .filter(|active| active.sha == sha && active.voice == voice)
-                {
-                    active.cancel.store(true, Ordering::Relaxed);
-                }
-            }
-            let _run = RUN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let _run = OFFLINE.acquire_for_removal(&sha, voice);
             let dir = cache(root, &sha, voice);
             let bytes = dir_bytes(&dir);
             if dir.exists() {
@@ -2339,6 +2463,104 @@ mod playback {
             }
             let disk = anyhow::Error::new(io::Error::from(ErrorKind::UnexpectedEof)).context("Reading cached audio");
             assert!(!playback_transport_interrupted(&disk));
+        }
+
+        #[test]
+        fn pack_client_actor_dedupes_bounds_and_cancels_obsolete_scope() {
+            use std::sync::mpsc;
+
+            let (started_tx, started_rx) = mpsc::channel();
+            let (release_tx, release_rx) = mpsc::channel();
+            let (seen_tx, seen_rx) = mpsc::channel();
+            let observed_cancelled = Arc::new(AtomicBool::new(false));
+            let observed_cancelled_worker = observed_cancelled.clone();
+
+            let actor = warm::PackClientActor::spawn_with_handler(
+                "folio-audio-warm-test",
+                move |job, tracker| {
+                    let _ = seen_tx.send((job.voice.clone(), job.after.clone()));
+                    if job.after == "00.opus" {
+                        let _ = started_tx.send(());
+                        let _ = release_rx.recv_timeout(Duration::from_secs(2));
+                        if !tracker.is_current(job) {
+                            observed_cancelled_worker.store(true, Ordering::SeqCst);
+                        }
+                    }
+                },
+            );
+
+            let root = PathBuf::from("/tmp/pack-client-actor-test");
+            actor.focus(&root, "book-a", "voice-1");
+            let req = |voice: &str, after: &str| warm::WarmRequest {
+                root: root.clone(),
+                sha: "book-a".into(),
+                voice: voice.into(),
+                server: "http://127.0.0.1:1".into(),
+                spine: 0,
+                after: after.into(),
+                chapter_count: 3,
+            };
+
+            // First job starts and blocks on `release_rx`.
+            actor.ahead(req("voice-1", "00.opus"));
+            started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+
+            // Queue stale-voice request (ignored) and queued requests that will
+            // be retired when focus switches before `00.opus` finishes.
+            actor.ahead(req("voice-2", "99.opus"));
+            actor.ahead(req("voice-1", "01.opus"));
+            actor.ahead(req("voice-1", "01.opus"));
+
+            // Switch focus while `00.opus` is in flight -> cancels it and drops queued `01.opus`.
+            actor.focus(&root, "book-a", "voice-2");
+            actor.ahead(req("voice-2", "02.opus"));
+            release_tx.send(()).unwrap();
+
+            let first = seen_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            let second = seen_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            assert_eq!(first, ("voice-1".into(), "00.opus".into()));
+            assert_eq!(second, ("voice-2".into(), "02.opus".into()));
+            assert!(observed_cancelled.load(Ordering::SeqCst));
+            assert!(seen_rx.recv_timeout(Duration::from_millis(80)).is_err());
+        }
+
+        #[test]
+        fn offline_coordinator_serializes_and_cancels_previous_or_matching_runs() {
+            let coordinator = Arc::new(offline::OfflineDownloadCoordinator::new());
+            let cancel_first = Arc::new(AtomicBool::new(false));
+            let cancel_second = Arc::new(AtomicBool::new(false));
+
+            let permit = coordinator.acquire("sha-a", "voice-1", &cancel_first);
+            let coord_clone = coordinator.clone();
+            let cancel_second_clone = cancel_second.clone();
+            let handle = std::thread::spawn(move || {
+                let _permit2 = coord_clone.acquire("sha-b", "voice-2", &cancel_second_clone);
+            });
+
+            // Wait until the second acquire signals cancellation of the first.
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while !cancel_first.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+                std::thread::yield_now();
+            }
+            assert!(cancel_first.load(Ordering::Relaxed));
+            drop(permit);
+            handle.join().unwrap();
+            assert!(!cancel_second.load(Ordering::Relaxed));
+
+            // Removal only cancels a matching (sha, voice) run.
+            let cancel_third = Arc::new(AtomicBool::new(false));
+            let permit3 = coordinator.acquire("sha-c", "voice-3", &cancel_third);
+            let coord_remove = coordinator.clone();
+            let remove_handle = std::thread::spawn(move || {
+                let _guard = coord_remove.acquire_for_removal("sha-c", "voice-3");
+            });
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while !cancel_third.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+                std::thread::yield_now();
+            }
+            assert!(cancel_third.load(Ordering::Relaxed));
+            drop(permit3);
+            remove_handle.join().unwrap();
         }
     }
 }

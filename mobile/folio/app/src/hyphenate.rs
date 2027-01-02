@@ -8,8 +8,8 @@
 //! unchanged, with each pattern file's licence in `assets/hyphenation/NOTICE.txt`
 //! (see the sibling `epub-gpui` `scripts/vendor-hyphenation.py`).
 
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, LazyLock, RwLock};
 
 use hyphenation::{Hyphenator, Language, Load as _, Standard};
 use iced::advanced::graphics::text::paragraph::Paragraph;
@@ -39,8 +39,80 @@ static BUNDLED: &[(&str, &[u8])] = bundled![
     "sq", "sv", "ta", "te", "th", "tk", "tr", "uk", "zh-latn-pinyin",
 ];
 
-static LOADED: LazyLock<Mutex<HashMap<Language, Arc<Standard>>>> =
-    LazyLock::new(Default::default);
+#[derive(Default)]
+struct CacheInner {
+    entries: HashMap<Language, Arc<Standard>>,
+    order: VecDeque<Language>,
+}
+
+/// Bounded, read-optimized cache of deserialized Knuth-Liang dictionaries.
+///
+/// Concurrent page layouts take only a shared read lock on cache hits; misses
+/// deserialize outside any lock and double-check under the write lock before
+/// inserting (evicting the oldest language if the capacity bound is reached).
+pub(crate) struct HyphenationCache {
+    max_entries: usize,
+    inner: RwLock<CacheInner>,
+}
+
+impl HyphenationCache {
+    /// Creates a cache bounded to `max_entries` resident dictionaries.
+    #[must_use]
+    pub(crate) fn with_capacity(max_entries: usize) -> Self {
+        Self {
+            max_entries: max_entries.max(1),
+            inner: RwLock::new(CacheInner::default()),
+        }
+    }
+
+    /// Returns the shared dictionary for a BCP 47 tag, loading and caching it on miss.
+    pub(crate) fn get(&self, tag: &str) -> Option<Arc<Standard>> {
+        let language = language(tag)?;
+        {
+            let guard = self.inner.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(dictionary) = guard.entries.get(&language) {
+                return Some(dictionary.clone());
+            }
+        }
+        let Some(&(_, mut bytes)) = BUNDLED.iter().find(|(code, _)| *code == language.code()) else {
+            log::info!("no bundled hyphenation patterns for {language}");
+            return None;
+        };
+        let loaded = match Standard::from_reader(language, &mut bytes) {
+            Ok(dictionary) => Arc::new(dictionary),
+            Err(error) => {
+                log::warn!("unreadable hyphenation patterns for {language}: {error}");
+                return None;
+            }
+        };
+        let mut guard = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(existing) = guard.entries.get(&language) {
+            return Some(existing.clone());
+        }
+        while guard.entries.len() >= self.max_entries {
+            if let Some(evicted) = guard.order.pop_front() {
+                guard.entries.remove(&evicted);
+            } else {
+                break;
+            }
+        }
+        guard.entries.insert(language, loaded.clone());
+        guard.order.push_back(language);
+        Some(loaded)
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.inner
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entries
+            .len()
+    }
+}
+
+static CACHE: LazyLock<HyphenationCache> =
+    LazyLock::new(|| HyphenationCache::with_capacity(BUNDLED.len()));
 
 /// The dictionary for a BCP 47 tag, deserialized once per process.
 ///
@@ -49,26 +121,7 @@ static LOADED: LazyLock<Mutex<HashMap<Language, Arc<Standard>>>> =
 /// patterns. Shared through [`Arc`], so per-page lookups neither deserialize
 /// again nor leak a dictionary.
 pub(super) fn dictionary(tag: &str) -> Option<Arc<Standard>> {
-    let language = language(tag)?;
-    let mut loaded = LOADED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(dictionary) = loaded.get(&language) {
-        return Some(dictionary.clone());
-    }
-    let Some(&(_, mut bytes)) = BUNDLED.iter().find(|(code, _)| *code == language.code()) else {
-        log::info!("no bundled hyphenation patterns for {language}");
-        return None;
-    };
-    match Standard::from_reader(language, &mut bytes) {
-        Ok(dictionary) => {
-            let dictionary = Arc::new(dictionary);
-            loaded.insert(language, dictionary.clone());
-            Some(dictionary)
-        }
-        Err(error) => {
-            log::warn!("unreadable hyphenation patterns for {language}: {error}");
-            None
-        }
-    }
+    CACHE.get(tag)
 }
 
 /// Maps a book's language tag onto the pattern sets the crate names.
@@ -299,6 +352,28 @@ mod tests {
     fn unknown_tags_fall_back_to_no_patterns() {
         assert!(dictionary("x-klingon").is_none());
         assert!(dictionary("").is_none());
+    }
+
+    #[test]
+    fn hyphenation_cache_enforces_capacity_and_shares_resident_dictionaries() {
+        let cache = HyphenationCache::with_capacity(2);
+        let en = cache.get("en-US").expect("en-us");
+        let en_again = cache.get("en-us").expect("en-us cached");
+        assert!(Arc::ptr_eq(&en, &en_again));
+        assert_eq!(cache.len(), 1);
+
+        // Unbundled languages never consume cache capacity.
+        assert!(cache.get("cs").is_none());
+        assert_eq!(cache.len(), 1);
+
+        let fr = cache.get("fr").expect("fr");
+        assert_eq!(cache.len(), 2);
+
+        // Loading a third language evicts the oldest entry (en-US), keeping len == 2.
+        let _de = cache.get("de").expect("de");
+        assert_eq!(cache.len(), 2);
+        // `fr` is still resident and shared.
+        assert!(Arc::ptr_eq(&fr, &cache.get("fr").expect("fr cached")));
     }
 
     #[test]
