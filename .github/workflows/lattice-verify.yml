@@ -1,0 +1,91 @@
+name: lattice-verify
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    paths:
+      - "workflows/**"
+      - ".github/workflows/lattice-verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lattice-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-dags:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo binaries for nickel and lattice
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/nickel
+            ~/.cargo/bin/lattice
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: lattice-verify-tools-${{ runner.os }}-v1
+
+      - name: Install nickel-lang-cli and lattice if absent
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v nickel >/dev/null 2>&1; then
+            cargo install --locked nickel-lang-cli
+          fi
+          if ! command -v lattice >/dev/null 2>&1; then
+            cargo install --git https://github.com/OnixResearch/lattice.git --bin lattice
+          fi
+          nickel --version
+          lattice --version
+
+      - name: Typecheck shared Nickel contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          nickel typecheck workflows/shared_contracts.ncl
+
+      - name: Validate, strictly lint, plan, simulate, and import all Lattice DAGs
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp_data_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_data_dir"' EXIT
+
+          shopt -s nullglob
+          workflows=(workflows/*.ncl)
+          if [ "${#workflows[@]}" -eq 0 ]; then
+            echo "no workflow files found under workflows/" >&2
+            exit 1
+          fi
+
+          validated=0
+          for wf in "${workflows[@]}"; do
+            if [ "$(basename "$wf")" = "shared_contracts.ncl" ]; then
+              continue
+            fi
+            echo "== Validating $wf =="
+            nickel typecheck "$wf"
+            nickel export "$wf" >/dev/null
+            lattice lint --strict "$wf"
+            lattice plan "$wf"
+            lattice sim --all-branches "$wf"
+            lattice --data-dir "$tmp_data_dir" import "$wf"
+            wf_name="$(basename "$wf" .ncl)"
+            lattice --data-dir "$tmp_data_dir" authority inspect "$wf_name" >/dev/null
+            validated=$((validated + 1))
+          done
+
+          echo "Validated $validated Lattice workflow DAGs cleanly."
