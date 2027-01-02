@@ -6,7 +6,9 @@
 - `ratcore` is the shared pure-logic crate used by both UI stacks.
 
 ## Build
-- From this directory, use the Rust toolchain path from `subwayrat/.cargo-check.sh` or enter a dev shell with cargo/rustc/gcc.
+- Zero-Nix Mantle devshell (default): `nu tools/mantle_shell.nu --check --json` and `nu tools/mantle_shell.nu --exec <cmd...>` (`mantle.devshell.ncl` / `mantle.ncl`). Entrypoints (`tools/check-workspace.sh`, `tools/pre-commit-octet.sh`) default to Mantle with `nix_invocations == 0` (legacy `nix develop` fallback requires `RATS_USE_NIX=1`).
+- Kiln & Cairn governance: narrow claim-unit manifest at `.cairn/claim-units.ncl` (70/70 workspace crates mapped 1:1), Kiln dispatch profiles in `kiln/{verification-profile,mantle-build-profile}.ncl`, and `cairn check --root .` policy in `cairn-policy/`.
+- Lattice workflow DAGs: parallel verification pipelines live under `workflows/{shared_contracts,verify-workspace,performance-suite,browser-and-portability,quality-and-octet,mantle-kiln-ratchet,rats-master}.ncl`; validate with `lattice lint --strict` and `lattice sim --all-branches`. See `docs/kiln-lattice-mantle.md`.
 - Quick workspace shape check: `cargo metadata --no-deps --format-version 1`.
 - Showcase package names are `rat-showcase` and `met-showcase`; old package name `showcase` was split to avoid duplicate Cargo package names in the unified workspace.
 

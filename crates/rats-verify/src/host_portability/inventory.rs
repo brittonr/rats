@@ -1286,7 +1286,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
     effect!(
         "effect.iced.gpu-smoke.filesystem",
         "iced-showcase",
-        "iced/crates/iced-showcase/src/gpu_smoke.rs",
+        "iced/crates/iced-showcase/src/gpu_smoke/receipt.rs",
         super::SourceSurface::Evidence,
         FILESYSTEM,
         READ_WRITE,
@@ -1661,7 +1661,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
     effect!(
         "effect.iced.gpu-smoke-present-mode",
         "iced-showcase",
-        "iced/crates/iced-showcase/src/gpu_smoke.rs",
+        "iced/crates/iced-showcase/src/gpu_smoke/receipt.rs",
         super::SourceSurface::Evidence,
         ENVIRONMENT,
         READ,
@@ -2308,7 +2308,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
     effect!(
         "effect.iced.gpu-smoke.clock",
         "iced-showcase",
-        "iced/crates/iced-showcase/src/gpu_smoke.rs",
+        "iced/crates/iced-showcase/src/gpu_smoke/tests.rs",
         super::SourceSurface::Evidence,
         CLOCK,
         READ,
@@ -2735,7 +2735,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
     effect!(
         "effect.iced.gpu-smoke-paths",
         "iced-showcase",
-        "iced/crates/iced-showcase/src/gpu_smoke.rs",
+        "iced/crates/iced-showcase/src/gpu_smoke/receipt.rs",
         super::SourceSurface::Evidence,
         PATH,
         READ,

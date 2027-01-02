@@ -11,8 +11,9 @@ NEW_IDS="$TARGET_ROOT/new-stable-ids.txt"
 STALE_IDS="$TARGET_ROOT/stale-stable-ids.txt"
 EX_BASELINE_DRIFT=1
 
+rm -rf "$ARTIFACT_DIR"
 mkdir -p "$TARGET_ROOT" "$ARTIFACT_DIR"
-rm -f "$ARTIFACT_DIR/results.jsonl" "$CURRENT_IDS" "$NEW_IDS" "$STALE_IDS"
+rm -f "$CURRENT_IDS" "$NEW_IDS" "$STALE_IDS"
 cd "$ROOT"
 
 OCTET_DENY_RUSTFLAGS="$(sed -n 's/^DYLINT_RUSTFLAGS = { value = "\(.*\)".*/\1/p' .cargo/config.toml)"
