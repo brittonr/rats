@@ -9,3 +9,6 @@ description = "Unified diff viewer widget for ratatui"
 ratatui = { workspace = true, features = ["unstable-rendered-line-info"] }
 rat-widgets = { version = "0.1.0", path = "../rat-widgets" }
 similar = "3.1"
+
+[dev-dependencies]
+proptest = { workspace = true }

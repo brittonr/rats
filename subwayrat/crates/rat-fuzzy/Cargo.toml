@@ -8,3 +8,6 @@ description = "Incremental fuzzy finder widget for ratatui"
 [dependencies]
 ratatui = { workspace = true }
 ratcore = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

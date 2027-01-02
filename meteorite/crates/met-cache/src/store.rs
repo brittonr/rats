@@ -78,6 +78,8 @@ impl<V: Clone> TieredCache<V> {
 
     /// Retrieve a value with access tracking.
     pub fn get(&mut self, key: &str, last_key: Option<&str>, now: web_time::Instant) -> Option<V> {
+        #[cfg(feature = "tracing")]
+        let _span = tracing::info_span!("met.cache_op", component = "met-cache", op = "get").entered();
         debug_assert!(!key.is_empty(), "key cannot be empty");
         debug_assert!(self.entries.len() <= crate::support::MAX_CACHE_ENTRY_CAPACITY, "entries count exceeds maximum");
 
@@ -117,6 +119,8 @@ impl<V: Clone> TieredCache<V> {
     /// Returns an error for an empty key or a zero size, or when entries old enough to evict cannot
     /// free the bytes the request needs.
     pub fn put(&mut self, request: PutEntry<V>) -> Result<(), String> {
+        #[cfg(feature = "tracing")]
+        let _span = tracing::info_span!("met.cache_op", component = "met-cache", op = "put").entered();
         crate::support::validate_put(&request)?;
         debug_assert!(self.entries.len() <= crate::support::MAX_CACHE_ENTRY_CAPACITY, "entries count exceeds maximum");
 

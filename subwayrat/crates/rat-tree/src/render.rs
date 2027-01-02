@@ -58,6 +58,14 @@ impl Tree<'_> {
     /// Paints from shared references. The compatibility `StatefulWidget` impl
     /// delegates here; rendering writes nothing.
     pub fn render_ref(&self, area: Rect, buf: &mut Buffer, state: &TreeState) {
+        #[cfg(feature = "tracing")]
+        let _span = tracing::info_span!(
+            "tui.widget_render",
+            component = "rat-tree",
+            width = u64::from(area.width),
+            height = u64::from(area.height)
+        )
+        .entered();
         // Render block and get inner area
         let inner = if let Some(block) = &self.block {
             let inner = block.inner(area);

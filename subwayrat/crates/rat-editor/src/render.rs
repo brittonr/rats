@@ -143,6 +143,13 @@ pub fn render_editor(
     border_color: Color,
     title: &str,
 ) {
+    #[cfg(feature = "tracing")]
+    let _span = tracing::info_span!(
+        "tui.widget_render",
+        component = "rat-editor",
+        lines = editor.lines.len() as u64
+    )
+    .entered();
     let inner_width = area.width.saturating_sub(2) as usize; // subtract left+right border
     let indicator_cells = usize::from(indicator.cell_width());
     let lines = if inner_width == 0 {

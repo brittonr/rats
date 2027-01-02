@@ -7,6 +7,14 @@ impl super::DataTable {
         block: Option<ratatui::widgets::Block>,
         style: &super::DataTableStyle,
     ) {
+        #[cfg(feature = "tracing")]
+        let _span = tracing::info_span!(
+            "tui.widget_render",
+            component = "rat-table",
+            rows = self.rows.len() as u64,
+            columns = self.columns.len() as u64
+        )
+        .entered();
         let render_area = if let Some(block) = block.clone() {
             let inner = block.inner(area);
             frame.render_widget(block, area);

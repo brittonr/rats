@@ -13,10 +13,12 @@ default = []
 # Opt-in wgpu 27 shader widget (see docs/splat-rendering.md, decision for
 # #31). Enables `iced/wgpu`; default host and lint graphs keep tiny-skia only.
 gpu = ["iced/wgpu"]
+tracing = ["dep:tracing", "splat-core/tracing"]
 
 [dependencies]
 iced = { workspace = true, features = ["image-without-codecs"] }
 splat-core = { workspace = true }
+tracing = { workspace = true, optional = true }
 
 [dev-dependencies]
 iced-widgets = { workspace = true }

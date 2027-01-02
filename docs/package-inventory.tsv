@@ -64,6 +64,7 @@ rats-workbench-conformance	evidence-fixture	evidence-only	non-publishable	linux-
 ratcore	public-library	preview	approved	portable	./docs/ratcore-publication.md
 rats-iced	facade	preview	not-approved	linux-x86_64	./docs/package-inventory.md
 rats-sim	public-library	preview	not-approved	portable	./docs/deterministic-simulation-hooks.md
+rats-telemetry	evidence-fixture	evidence-only	non-publishable	portable	./docs/performance-evidence.md
 rats-verify	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md
 rats-xtask	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md
 splat-core	public-library	preview	not-approved	portable	./docs/splat-rendering.md

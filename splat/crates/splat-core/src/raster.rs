@@ -144,6 +144,14 @@ pub fn render_scene(
     viewport: Viewport,
     options: &RenderOptions,
 ) -> Result<RgbaImage, SplatError> {
+    #[cfg(feature = "tracing")]
+    let _span = tracing::info_span!(
+        "splat.frame",
+        component = "splat-core",
+        width = u64::from(viewport.width),
+        height = u64::from(viewport.height)
+    )
+    .entered();
     validate_render_target(viewport, options)?;
     let selection = match &options.lod {
         Some(lod) => Some(select_lod(scene, camera, viewport, lod)?),
@@ -224,53 +232,64 @@ fn render_with_selection(
     })?;
     let mut frame = Frame::new(count);
     let mut depth: Option<Vec<DepthSlot>> = None;
-    for (set_index, set) in scene.sets().iter().enumerate() {
-        match set {
-            PrimitiveSet::Gaussians(items) => {
-                let order: Vec<u32> = selection
-                    .as_ref()
-                    .and_then(|selection| selection.indices(set_index))
-                    .or_else(|| sorted.as_ref().and_then(|sorted| sorted.indices(set_index)))
-                    .map_or_else(|| (0..items.len() as u32).collect(), <[u32]>::to_vec);
-                for index in order {
-                    if let Some(gaussian) = items.get(index as usize) {
-                        frame.draw_gaussian(
-                            &view,
-                            viewport,
-                            gaussian,
-                            options.min_alpha,
-                            options.max_sh_degree,
-                        );
+    {
+        #[cfg(feature = "tracing")]
+        let _raster_span = tracing::info_span!(
+            "splat.raster",
+            component = "splat-core",
+            sets = scene.sets().len() as u64
+        )
+        .entered();
+        for (set_index, set) in scene.sets().iter().enumerate() {
+            match set {
+                PrimitiveSet::Gaussians(items) => {
+                    let order: Vec<u32> = selection
+                        .as_ref()
+                        .and_then(|selection| selection.indices(set_index))
+                        .or_else(|| sorted.as_ref().and_then(|sorted| sorted.indices(set_index)))
+                        .map_or_else(|| (0..items.len() as u32).collect(), <[u32]>::to_vec);
+                    for index in order {
+                        if let Some(gaussian) = items.get(index as usize) {
+                            frame.draw_gaussian(
+                                &view,
+                                viewport,
+                                gaussian,
+                                options.min_alpha,
+                                options.max_sh_degree,
+                            );
+                        }
                     }
                 }
-            }
-            PrimitiveSet::SoftTriangles(items) => {
-                let order: Vec<u32> = selection
-                    .as_ref()
-                    .and_then(|selection| selection.indices(set_index))
-                    .or_else(|| sorted.as_ref().and_then(|sorted| sorted.indices(set_index)))
-                    .map_or_else(|| (0..items.len() as u32).collect(), <[u32]>::to_vec);
-                for index in order {
-                    if let Some(triangle) = items.get(index as usize) {
-                        frame.draw_soft_triangle(
-                            &view,
-                            viewport,
-                            triangle,
-                            options.min_alpha,
-                            options.max_sh_degree,
-                        );
+                PrimitiveSet::SoftTriangles(items) => {
+                    let order: Vec<u32> = selection
+                        .as_ref()
+                        .and_then(|selection| selection.indices(set_index))
+                        .or_else(|| sorted.as_ref().and_then(|sorted| sorted.indices(set_index)))
+                        .map_or_else(|| (0..items.len() as u32).collect(), <[u32]>::to_vec);
+                    for index in order {
+                        if let Some(triangle) = items.get(index as usize) {
+                            frame.draw_soft_triangle(
+                                &view,
+                                viewport,
+                                triangle,
+                                options.min_alpha,
+                                options.max_sh_degree,
+                            );
+                        }
                     }
                 }
+                PrimitiveSet::Mesh(mesh) => {
+                    let buffer = depth.get_or_insert_with(|| vec![(f32::INFINITY, u64::MAX); count]);
+                    frame.draw_mesh(&view, viewport, mesh, buffer);
+                }
             }
-            PrimitiveSet::Mesh(mesh) => {
-                let buffer = depth.get_or_insert_with(|| vec![(f32::INFINITY, u64::MAX); count]);
-                frame.draw_mesh(&view, viewport, mesh, buffer);
+            if frame.is_fully_opaque() {
+                break;
             }
-        }
-        if frame.is_fully_opaque() {
-            break;
         }
     }
+    #[cfg(feature = "tracing")]
+    let _resolve_span = tracing::info_span!("splat.resolve", component = "splat-core").entered();
     Ok(frame.resolve(viewport, options.background))
 }
 

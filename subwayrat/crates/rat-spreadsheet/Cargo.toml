@@ -13,3 +13,6 @@ org-compat = []
 ratcore = { workspace = true }
 ratatui = { workspace = true }
 unicode-width = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

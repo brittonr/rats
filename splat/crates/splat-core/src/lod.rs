@@ -244,6 +244,14 @@ fn select_lod_impl(
     options: &LodOptions,
     layout: Option<&ChunkLayout>,
 ) -> Result<LodSelection, SplatError> {
+    #[cfg(feature = "tracing")]
+    let _span = tracing::info_span!(
+        "splat.lod_select",
+        component = "splat-core",
+        sets = scene.sets().len() as u64,
+        chunked = layout.is_some()
+    )
+    .entered();
     if viewport.width == 0 || viewport.height == 0 {
         return Err(SplatError::InvalidViewport {
             width: viewport.width,

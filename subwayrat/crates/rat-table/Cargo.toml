@@ -5,7 +5,12 @@ edition.workspace = true
 license.workspace = true
 description = "Scrollable data table widget for ratatui with auto column sizing"
 
+[features]
+default = []
+tracing = ["dep:tracing"]
+
 [dependencies]
 ratatui = { workspace = true }
 ratcore = { workspace = true }
+tracing = { workspace = true, optional = true }
 unicode-width = { workspace = true }

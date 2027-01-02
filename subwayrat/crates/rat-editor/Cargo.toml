@@ -5,7 +5,15 @@ edition.workspace = true
 license.workspace = true
 description = "Multi-line text editor widget for ratatui"
 
+[features]
+default = []
+tracing = ["dep:tracing"]
+
 [dependencies]
 ratatui = { workspace = true }
+tracing = { workspace = true, optional = true }
 unicode-segmentation = { workspace = true }
 unicode-width = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

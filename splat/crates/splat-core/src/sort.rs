@@ -103,6 +103,13 @@ pub fn quantize_depth(depth: f32, near: f32, far: f32) -> u16 {
 /// Returns [`SplatError::InvalidCamera`] when the camera basis or clip range is
 /// degenerate.
 pub fn sort_scene(scene: &SplatScene, camera: &Camera) -> Result<SortedScene, SplatError> {
+    #[cfg(feature = "tracing")]
+    let _span = tracing::info_span!(
+        "splat.depth_sort",
+        component = "splat-core",
+        sets = scene.sets().len() as u64
+    )
+    .entered();
     let view = camera.require_view(1, 1)?;
     let orders = scene
         .sets()

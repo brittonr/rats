@@ -9,9 +9,12 @@ publish = false
 blake3 = "1.8.6"
 ratatui = { version = "0.30", default-features = false }
 serde_json = "1.0"
+tracing = { workspace = true }
 ratcore = { path = "../../../ratcore" }
+rats-telemetry = { path = "../../../crates/rats-telemetry" }
 rats-verify = { path = "../../../crates/rats-verify" }
-rat-editor = { path = "../rat-editor" }
+splat-core = { path = "../../../splat/crates/splat-core", features = ["tracing"] }
+rat-editor = { path = "../rat-editor", features = ["tracing"] }
 rat-starter = { path = "../rat-starter" }
-rat-table = { path = "../rat-table" }
-rat-tree = { path = "../rat-tree" }
+rat-table = { path = "../rat-table", features = ["tracing"] }
+rat-tree = { path = "../rat-tree", features = ["tracing"] }
