@@ -348,10 +348,12 @@ fn nodegraph_fixture() -> Graph {
         .add_edge(filter_out, sink_port)
         .expect("fixture edge is valid");
 
-    let mut layout = LayoutConfig::default();
-    layout.h_spacing = 2;
-    layout.node_width = 12;
-    layout.node_height = 4;
+    let layout = LayoutConfig {
+        h_spacing: 2,
+        node_width: 12,
+        node_height: 4,
+        ..LayoutConfig::default()
+    };
     auto_layout(&mut graph, &layout);
     graph
 }

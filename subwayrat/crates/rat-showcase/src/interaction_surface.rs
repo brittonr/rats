@@ -21,8 +21,7 @@ use ratatui::layout::Rect;
 use ratcore::pointer_input_routing::{
     HitCapturePolicy, HitMap, HitRegion, PointerActionId, PointerButton, PointerCaptureTransition,
     PointerDiagnostic, PointerEvent, PointerInteractionClass, PointerPhase, PointerPoint,
-    PointerRect, PointerRoute, PointerRouteOutcome, PointerSource, PointerTargetId,
-    route_pointer_event,
+    PointerRect, PointerRouteOutcome, PointerSource, PointerTargetId, route_pointer_event,
 };
 
 /// Maximum hit regions in one committed surface.
@@ -43,11 +42,6 @@ pub(crate) struct SurfaceGeneration(u32);
 impl SurfaceGeneration {
     /// Generation of the first committed surface.
     pub(crate) const INITIAL: Self = Self(1);
-
-    /// Returns the raw generation counter.
-    pub(crate) const fn value(self) -> u32 {
-        self.0
-    }
 
     fn next(self) -> Self {
         Self(self.0.saturating_add(1))
@@ -151,6 +145,7 @@ impl InteractionSurface {
     }
 
     /// Viewport facts captured with this surface.
+    #[cfg(test)]
     pub(crate) const fn viewport(&self) -> ViewportFacts {
         self.viewport
     }
@@ -161,16 +156,19 @@ impl InteractionSurface {
     }
 
     /// Focus projection of this surface.
+    #[cfg(test)]
     pub(crate) fn focus(&self) -> &FocusProjection {
         &self.focus
     }
 
     /// Modal projection of this surface.
+    #[cfg(test)]
     pub(crate) fn modal(&self) -> &ModalProjection {
         &self.modal
     }
 
     /// Bounded diagnostics of this surface.
+    #[cfg(test)]
     pub(crate) fn diagnostics(&self) -> &[SurfaceDiagnostic] {
         &self.diagnostics
     }
@@ -214,16 +212,19 @@ impl SurfaceCandidate {
     }
 
     /// Declares one open modal root.
+    #[cfg(test)]
     pub(crate) fn push_modal_root(&mut self, target: impl Into<PointerTargetId>) {
         self.modal_roots.push(target.into());
     }
 
     /// Declares the top modal trap.
+    #[cfg(test)]
     pub(crate) fn set_top_trap(&mut self, target: impl Into<PointerTargetId>) {
         self.top_trap = Some(target.into());
     }
 
     /// Records one candidate diagnostic.
+    #[cfg(test)]
     pub(crate) fn push_diagnostic(&mut self, diagnostic: SurfaceDiagnostic) {
         self.diagnostics.push(diagnostic);
     }
@@ -380,6 +381,7 @@ impl RetainedSurfaceState {
     }
 
     /// Returns the committed surface, if any draw has succeeded.
+    #[cfg(test)]
     pub(crate) fn committed(&self) -> Option<&InteractionSurface> {
         self.committed.as_ref()
     }
@@ -397,12 +399,8 @@ impl RetainedSurfaceState {
         });
     }
 
-    /// Releases pointer capture without activating anything else.
-    pub(crate) fn release_capture(&mut self) {
-        self.capture = None;
-    }
-
     /// Current pointer capture, if any.
+    #[cfg(test)]
     pub(crate) fn capture(&self) -> Option<&CapturedPointer> {
         self.capture.as_ref()
     }
