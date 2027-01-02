@@ -28,99 +28,138 @@ pub enum SvgShapeKind {
     Rect,
 }
 
-/// A reviewed SVG shape. Only declared attributes are emitted; the component
-/// does not parse markup or substitute another icon.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SvgShape {
-    pub kind: SvgShapeKind,
-    pub d: Option<String>,
-    pub cx: Option<String>,
-    pub cy: Option<String>,
-    pub r: Option<String>,
-    pub x: Option<String>,
-    pub y: Option<String>,
-    pub x2: Option<String>,
-    pub y2: Option<String>,
-    pub width: Option<String>,
-    pub height: Option<String>,
-    pub points: Option<String>,
+/// Shared optional styling attributes for an [`SvgShape`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SvgShapeStyle {
     pub fill: Option<String>,
     pub stroke: Option<String>,
     pub stroke_width: Option<String>,
 }
 
+/// A reviewed SVG shape. Only geometry fields valid for the chosen shape
+/// variant can be represented; the component does not parse markup or
+/// substitute another icon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SvgShape {
+    Path {
+        d: String,
+        style: SvgShapeStyle,
+    },
+    Circle {
+        cx: String,
+        cy: String,
+        r: String,
+        style: SvgShapeStyle,
+    },
+    Line {
+        x1: String,
+        y1: String,
+        x2: String,
+        y2: String,
+        style: SvgShapeStyle,
+    },
+    Polyline {
+        points: String,
+        style: SvgShapeStyle,
+    },
+    Polygon {
+        points: String,
+        style: SvgShapeStyle,
+    },
+    Rect {
+        x: String,
+        y: String,
+        width: String,
+        height: String,
+        style: SvgShapeStyle,
+    },
+}
+
 impl SvgShape {
     pub fn path(d: impl Into<String>) -> Self {
-        Self::new(SvgShapeKind::Path).with_d(d)
-    }
-
-    pub fn circle(cx: impl Into<String>, cy: impl Into<String>, r: impl Into<String>) -> Self {
-        Self::new(SvgShapeKind::Circle)
-            .with_cx(cx)
-            .with_cy(cy)
-            .with_r(r)
-    }
-
-    pub fn line(x1: impl Into<String>, y1: impl Into<String>, x2: impl Into<String>, y2: impl Into<String>) -> Self {
-        Self::new(SvgShapeKind::Line)
-            .with_x(x1)
-            .with_y(y1)
-            .with_x2(x2)
-            .with_y2(y2)
-    }
-
-    pub fn polygon(points: impl Into<String>) -> Self {
-        Self::new(SvgShapeKind::Polygon).with_points(points)
-    }
-
-    pub fn polyline(points: impl Into<String>) -> Self {
-        Self::new(SvgShapeKind::Polyline).with_points(points)
-    }
-
-    pub fn rect(x: impl Into<String>, y: impl Into<String>, width: impl Into<String>, height: impl Into<String>) -> Self {
-        Self::new(SvgShapeKind::Rect)
-            .with_x(x)
-            .with_y(y)
-            .with_width(width)
-            .with_height(height)
-    }
-
-    fn new(kind: SvgShapeKind) -> Self {
-        Self {
-            kind,
-            d: None,
-            cx: None,
-            cy: None,
-            r: None,
-            x: None,
-            y: None,
-            x2: None,
-            y2: None,
-            width: None,
-            height: None,
-            points: None,
-            fill: None,
-            stroke: None,
-            stroke_width: None,
+        Self::Path {
+            d: d.into(),
+            style: SvgShapeStyle::default(),
         }
     }
 
-    fn with_d(mut self, d: impl Into<String>) -> Self { self.d = Some(d.into()); self }
-    fn with_cx(mut self, value: impl Into<String>) -> Self { self.cx = Some(value.into()); self }
-    fn with_cy(mut self, value: impl Into<String>) -> Self { self.cy = Some(value.into()); self }
-    fn with_r(mut self, value: impl Into<String>) -> Self { self.r = Some(value.into()); self }
-    fn with_x(mut self, value: impl Into<String>) -> Self { self.x = Some(value.into()); self }
-    fn with_y(mut self, value: impl Into<String>) -> Self { self.y = Some(value.into()); self }
-    fn with_x2(mut self, value: impl Into<String>) -> Self { self.x2 = Some(value.into()); self }
-    fn with_y2(mut self, value: impl Into<String>) -> Self { self.y2 = Some(value.into()); self }
-    fn with_width(mut self, value: impl Into<String>) -> Self { self.width = Some(value.into()); self }
-    fn with_height(mut self, value: impl Into<String>) -> Self { self.height = Some(value.into()); self }
-    fn with_points(mut self, value: impl Into<String>) -> Self { self.points = Some(value.into()); self }
+    pub fn circle(cx: impl Into<String>, cy: impl Into<String>, r: impl Into<String>) -> Self {
+        Self::Circle {
+            cx: cx.into(),
+            cy: cy.into(),
+            r: r.into(),
+            style: SvgShapeStyle::default(),
+        }
+    }
 
-    pub fn with_fill(mut self, value: impl Into<String>) -> Self { self.fill = Some(value.into()); self }
-    pub fn with_stroke(mut self, value: impl Into<String>) -> Self { self.stroke = Some(value.into()); self }
+    pub fn line(x1: impl Into<String>, y1: impl Into<String>, x2: impl Into<String>, y2: impl Into<String>) -> Self {
+        Self::Line {
+            x1: x1.into(),
+            y1: y1.into(),
+            x2: x2.into(),
+            y2: y2.into(),
+            style: SvgShapeStyle::default(),
+        }
+    }
+
+    pub fn polygon(points: impl Into<String>) -> Self {
+        Self::Polygon {
+            points: points.into(),
+            style: SvgShapeStyle::default(),
+        }
+    }
+
+    pub fn polyline(points: impl Into<String>) -> Self {
+        Self::Polyline {
+            points: points.into(),
+            style: SvgShapeStyle::default(),
+        }
+    }
+
+    pub fn rect(x: impl Into<String>, y: impl Into<String>, width: impl Into<String>, height: impl Into<String>) -> Self {
+        Self::Rect {
+            x: x.into(),
+            y: y.into(),
+            width: width.into(),
+            height: height.into(),
+            style: SvgShapeStyle::default(),
+        }
+    }
+
+    pub const fn kind(&self) -> SvgShapeKind {
+        match self {
+            Self::Path { .. } => SvgShapeKind::Path,
+            Self::Circle { .. } => SvgShapeKind::Circle,
+            Self::Line { .. } => SvgShapeKind::Line,
+            Self::Polyline { .. } => SvgShapeKind::Polyline,
+            Self::Polygon { .. } => SvgShapeKind::Polygon,
+            Self::Rect { .. } => SvgShapeKind::Rect,
+        }
+    }
+
+    fn style_mut(&mut self) -> &mut SvgShapeStyle {
+        match self {
+            Self::Path { style, .. }
+            | Self::Circle { style, .. }
+            | Self::Line { style, .. }
+            | Self::Polyline { style, .. }
+            | Self::Polygon { style, .. }
+            | Self::Rect { style, .. } => style,
+        }
+    }
+
+    pub fn with_fill(mut self, value: impl Into<String>) -> Self {
+        self.style_mut().fill = Some(value.into());
+        self
+    }
+
+    pub fn with_stroke(mut self, value: impl Into<String>) -> Self {
+        self.style_mut().stroke = Some(value.into());
+        self
+    }
+
     pub fn with_stroke_width(mut self, value: impl Into<String>) -> Self {
-        self.stroke_width = Some(value.into());
+        self.style_mut().stroke_width = Some(value.into());
         self
     }
 }
@@ -447,60 +486,60 @@ pub fn Icon(props: IconProps) -> Element {
 }
 
 fn render_shape(shape: &SvgShape) -> Element {
-    match shape.kind {
-        SvgShapeKind::Path => rsx! {
+    match shape {
+        SvgShape::Path { d, style } => rsx! {
             path {
-                d: shape.d.clone().unwrap_or_default(),
-                fill: shape.fill.clone(),
-                stroke: shape.stroke.clone(),
-                stroke_width: shape.stroke_width.clone(),
+                d: d.clone(),
+                fill: style.fill.clone(),
+                stroke: style.stroke.clone(),
+                stroke_width: style.stroke_width.clone(),
             }
         },
-        SvgShapeKind::Circle => rsx! {
+        SvgShape::Circle { cx, cy, r, style } => rsx! {
             circle {
-                cx: shape.cx.clone().unwrap_or_default(),
-                cy: shape.cy.clone().unwrap_or_default(),
-                r: shape.r.clone().unwrap_or_default(),
-                fill: shape.fill.clone(),
-                stroke: shape.stroke.clone(),
-                stroke_width: shape.stroke_width.clone(),
+                cx: cx.clone(),
+                cy: cy.clone(),
+                r: r.clone(),
+                fill: style.fill.clone(),
+                stroke: style.stroke.clone(),
+                stroke_width: style.stroke_width.clone(),
             }
         },
-        SvgShapeKind::Line => rsx! {
+        SvgShape::Line { x1, y1, x2, y2, style } => rsx! {
             line {
-                x1: shape.x.clone().unwrap_or_default(),
-                y1: shape.y.clone().unwrap_or_default(),
-                x2: shape.x2.clone().unwrap_or_default(),
-                y2: shape.y2.clone().unwrap_or_default(),
-                stroke: shape.stroke.clone(),
-                stroke_width: shape.stroke_width.clone(),
+                x1: x1.clone(),
+                y1: y1.clone(),
+                x2: x2.clone(),
+                y2: y2.clone(),
+                stroke: style.stroke.clone(),
+                stroke_width: style.stroke_width.clone(),
             }
         },
-        SvgShapeKind::Polyline => rsx! {
+        SvgShape::Polyline { points, style } => rsx! {
             polyline {
-                points: shape.points.clone().unwrap_or_default(),
-                fill: shape.fill.clone().unwrap_or_else(|| ICON_FILL_NONE.to_string()),
-                stroke: shape.stroke.clone(),
-                stroke_width: shape.stroke_width.clone(),
+                points: points.clone(),
+                fill: style.fill.clone().unwrap_or_else(|| ICON_FILL_NONE.to_string()),
+                stroke: style.stroke.clone(),
+                stroke_width: style.stroke_width.clone(),
             }
         },
-        SvgShapeKind::Polygon => rsx! {
+        SvgShape::Polygon { points, style } => rsx! {
             polygon {
-                points: shape.points.clone().unwrap_or_default(),
-                fill: shape.fill.clone(),
-                stroke: shape.stroke.clone(),
-                stroke_width: shape.stroke_width.clone(),
+                points: points.clone(),
+                fill: style.fill.clone(),
+                stroke: style.stroke.clone(),
+                stroke_width: style.stroke_width.clone(),
             }
         },
-        SvgShapeKind::Rect => rsx! {
+        SvgShape::Rect { x, y, width, height, style } => rsx! {
             rect {
-                x: shape.x.clone().unwrap_or_default(),
-                y: shape.y.clone().unwrap_or_default(),
-                width: shape.width.clone().unwrap_or_default(),
-                height: shape.height.clone().unwrap_or_default(),
-                fill: shape.fill.clone(),
-                stroke: shape.stroke.clone(),
-                stroke_width: shape.stroke_width.clone(),
+                x: x.clone(),
+                y: y.clone(),
+                width: width.clone(),
+                height: height.clone(),
+                fill: style.fill.clone(),
+                stroke: style.stroke.clone(),
+                stroke_width: style.stroke_width.clone(),
             }
         },
     }

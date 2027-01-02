@@ -24,33 +24,64 @@ use ratcore::arlan_vault::project_material_ports;
 use ratcore::arlan_vault::project_raster_ports;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VaultContextPhase {
+    Ready,
+    Lost,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VaultMountPhase {
+    Unmounted,
+    Mounted { context: VaultContextPhase },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MotionPreference {
+    Full,
+    Reduced,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GraphicsCapability {
+    Available,
+    Denied,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct VaultGraphicsLifecycle {
-    mounted: bool,
-    visible: bool,
-    reduced_motion: bool,
-    capability_available: bool,
-    context_available: bool,
+    phase: VaultMountPhase,
+    motion: MotionPreference,
+    capability: GraphicsCapability,
     context_generation: u64,
 }
 
 impl VaultGraphicsLifecycle {
     const fn new() -> Self {
         Self {
-            mounted: true,
-            visible: true,
-            reduced_motion: false,
-            capability_available: true,
-            context_available: true,
+            phase: VaultMountPhase::Mounted {
+                context: VaultContextPhase::Ready,
+            },
+            motion: MotionPreference::Full,
+            capability: GraphicsCapability::Available,
             context_generation: 1,
         }
     }
 
+    const fn is_mounted(self) -> bool {
+        matches!(self.phase, VaultMountPhase::Mounted { .. })
+    }
+
     const fn state(self) -> &'static str {
-        if !self.capability_available {
+        if matches!(self.capability, GraphicsCapability::Denied) {
             "capability-denied"
-        } else if !self.context_available {
+        } else if matches!(
+            self.phase,
+            VaultMountPhase::Mounted {
+                context: VaultContextPhase::Lost
+            }
+        ) {
             "context-lost"
-        } else if self.reduced_motion {
+        } else if matches!(self.motion, MotionPreference::Reduced) {
             "reduced-motion"
         } else {
             "normal"
@@ -58,39 +89,86 @@ impl VaultGraphicsLifecycle {
     }
 
     const fn scheduling(self) -> &'static str {
-        if self.mounted && self.visible && self.capability_available && self.context_available && !self.reduced_motion {
-            "active"
-        } else {
-            "quiescent"
+        match (self.phase, self.capability, self.motion) {
+            (
+                VaultMountPhase::Mounted {
+                    context: VaultContextPhase::Ready,
+                },
+                GraphicsCapability::Available,
+                MotionPreference::Full,
+            ) => "active",
+            _ => "quiescent",
         }
+    }
+
+    const fn graphics_status(self) -> &'static str {
+        match (self.phase, self.capability) {
+            (
+                VaultMountPhase::Mounted {
+                    context: VaultContextPhase::Lost,
+                },
+                _,
+            ) => "context-lost-static-fallback",
+            (
+                VaultMountPhase::Mounted {
+                    context: VaultContextPhase::Ready,
+                },
+                GraphicsCapability::Available,
+            ) => "graphics-pending",
+            _ => "graphics-quiescent",
+        }
+    }
+
+    fn toggle_reduced_motion(&mut self) {
+        self.motion = match self.motion {
+            MotionPreference::Full => MotionPreference::Reduced,
+            MotionPreference::Reduced => MotionPreference::Full,
+        };
+    }
+
+    fn toggle_capability(&mut self) {
+        self.capability = match self.capability {
+            GraphicsCapability::Available => GraphicsCapability::Denied,
+            GraphicsCapability::Denied => GraphicsCapability::Available,
+        };
     }
 
     fn context_lost(&mut self) {
-        self.context_available = false;
+        if matches!(self.phase, VaultMountPhase::Mounted { .. }) {
+            self.phase = VaultMountPhase::Mounted {
+                context: VaultContextPhase::Lost,
+            };
+        }
     }
 
     fn context_restored(&mut self) {
-        if !self.context_available {
+        if matches!(
+            self.phase,
+            VaultMountPhase::Mounted {
+                context: VaultContextPhase::Lost
+            }
+        ) {
             self.context_generation = self.context_generation.saturating_add(1);
+            self.phase = VaultMountPhase::Mounted {
+                context: VaultContextPhase::Ready,
+            };
         }
-        self.context_available = true;
     }
 
     fn cleanup(&mut self) {
-        self.mounted = false;
-        self.visible = false;
+        self.phase = VaultMountPhase::Unmounted;
     }
 
     fn remount(&mut self) {
-        if !self.mounted {
+        if matches!(self.phase, VaultMountPhase::Unmounted) {
             self.context_generation = self.context_generation.saturating_add(1);
             // A fresh mount builds a new canvas and GL context (the old handle, with its
             // `webglcontextrestored` listener, was dropped by `cleanup`), so a loss recorded
-            // for the previous context must not carry over and keep the graphics stuck.
-            self.context_available = true;
+            // for the previous context cannot carry over.
+            self.phase = VaultMountPhase::Mounted {
+                context: VaultContextPhase::Ready,
+            };
         }
-        self.mounted = true;
-        self.visible = true;
     }
 }
 
@@ -336,13 +414,7 @@ pub(crate) fn Demo() -> Element {
     let lifecycle_snapshot = lifecycle();
     let scheduling = lifecycle_snapshot.scheduling();
     let state = lifecycle_snapshot.state();
-    let graphics_status = if !lifecycle_snapshot.context_available {
-        "context-lost-static-fallback"
-    } else if !lifecycle_snapshot.mounted || !lifecycle_snapshot.visible || !lifecycle_snapshot.capability_available {
-        "graphics-quiescent"
-    } else {
-        "graphics-pending"
-    };
+    let graphics_status = lifecycle_snapshot.graphics_status();
     #[cfg(target_arch = "wasm32")]
     let mut graphics_handle = use_signal(|| None::<VaultWebGlHandle>);
     #[cfg(target_arch = "wasm32")]
@@ -350,11 +422,27 @@ pub(crate) fn Demo() -> Element {
         let cells = raster_cells.clone();
         use_effect(move || {
             let snapshot = lifecycle();
-            if snapshot.mounted && snapshot.visible && snapshot.capability_available && !snapshot.context_available {
+            if matches!(
+                (snapshot.phase, snapshot.capability),
+                (
+                    VaultMountPhase::Mounted {
+                        context: VaultContextPhase::Lost
+                    },
+                    GraphicsCapability::Available
+                )
+            ) {
                 return;
             }
             let _ = graphics_handle.write().take();
-            if snapshot.mounted && snapshot.visible && snapshot.capability_available && snapshot.context_available {
+            if matches!(
+                (snapshot.phase, snapshot.capability),
+                (
+                    VaultMountPhase::Mounted {
+                        context: VaultContextPhase::Ready
+                    },
+                    GraphicsCapability::Available
+                )
+            ) {
                 match mount_vault_graphics(&cells, lifecycle) {
                     Ok(handle) => graphics_handle.set(Some(handle)),
                     Err(error) => publish_graphics_status(error),
@@ -376,7 +464,7 @@ pub(crate) fn Demo() -> Element {
             "data-arlan-vault-row-count": "{ratcore::arlan_vault::catalog().len()}",
             "data-arlan-vault-state": state,
             "data-arlan-vault-scheduling": scheduling,
-            "data-arlan-vault-mounted": if lifecycle_snapshot.mounted { "true" } else { "false" },
+            "data-arlan-vault-mounted": if lifecycle_snapshot.is_mounted() { "true" } else { "false" },
             "data-arlan-vault-context-generation": "{lifecycle_snapshot.context_generation}",
             Card {
                 CardHeader { "Arlan Vault ports (39)" }
@@ -390,19 +478,13 @@ pub(crate) fn Demo() -> Element {
                     button {
                         id: "arlan-vault-reduced-motion",
                         aria_label: "Toggle reduced motion for Vault effects",
-                        onclick: move |_| {
-                            let current = lifecycle().reduced_motion;
-                            lifecycle.write().reduced_motion = !current;
-                        },
+                        onclick: move |_| lifecycle.write().toggle_reduced_motion(),
                         "Reduced motion"
                     }
                     button {
                         id: "arlan-vault-capability",
                         aria_label: "Toggle graphics capability for Vault effects",
-                        onclick: move |_| {
-                            let current = lifecycle().capability_available;
-                            lifecycle.write().capability_available = !current;
-                        },
+                        onclick: move |_| lifecycle.write().toggle_capability(),
                         "Graphics capability"
                     }
                     button {
@@ -411,7 +493,7 @@ pub(crate) fn Demo() -> Element {
                         onclick: move |_| lifecycle.write().cleanup(),
                         "Unmount effects"
                     }
-                    if lifecycle_snapshot.mounted {
+                    if lifecycle_snapshot.is_mounted() {
                         canvas {
                             id: "arlan-vault-raster-canvas",
                             width: "160",
@@ -491,13 +573,13 @@ mod tests {
     fn graphics_lifecycle_is_quiescent_on_motion_denial_loss_and_cleanup() {
         let mut lifecycle = VaultGraphicsLifecycle::new();
         assert_eq!(lifecycle.scheduling(), "active");
-        lifecycle.reduced_motion = true;
+        lifecycle.toggle_reduced_motion();
         assert_eq!(lifecycle.scheduling(), "quiescent");
-        lifecycle.reduced_motion = false;
-        lifecycle.capability_available = false;
+        lifecycle.toggle_reduced_motion();
+        lifecycle.toggle_capability();
         assert_eq!(lifecycle.state(), "capability-denied");
         assert_eq!(lifecycle.scheduling(), "quiescent");
-        lifecycle.capability_available = true;
+        lifecycle.toggle_capability();
         lifecycle.context_lost();
         assert_eq!(lifecycle.state(), "context-lost");
         assert_eq!(lifecycle.scheduling(), "quiescent");
@@ -505,7 +587,7 @@ mod tests {
         assert_eq!(lifecycle.context_generation, 2);
         lifecycle.cleanup();
         lifecycle.cleanup();
-        assert!(!lifecycle.mounted);
+        assert!(!lifecycle.is_mounted());
         lifecycle.remount();
         assert_eq!(lifecycle.context_generation, 3);
     }

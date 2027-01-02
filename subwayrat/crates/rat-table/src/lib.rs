@@ -288,17 +288,17 @@ impl WidthBounds {
 }
 
 fn usize_to_public_count(count: usize) -> u64 {
-    match u64::try_from(count) {
-        Ok(value) => value,
-        Err(_) => EMPTY_COUNT,
+    if let Ok(value) = u64::try_from(count) {
+        return value;
     }
+    EMPTY_COUNT
 }
 
 fn usize_to_u16_saturating(count: usize) -> u16 {
-    match u16::try_from(count) {
-        Ok(value) => value,
-        Err(_) => u16::MAX,
+    if let Ok(value) = u16::try_from(count) {
+        return value;
     }
+    u16::MAX
 }
 
 /// Terminal cells `text` occupies (not bytes or characters).
@@ -329,19 +329,30 @@ fn calculate_column_widths(
     widths
 }
 
-/// Truncate cell content to fit within the specified width
-fn truncate_cell(content: &str, max_width: u16, suffix: &str) -> String {
+/// Truncate cell content to fit within the specified width, borrowing when it fits.
+pub(crate) fn truncate_cell_cow<'a>(
+    content: &'a str,
+    max_width: u16,
+    suffix: &str,
+) -> std::borrow::Cow<'a, str> {
     let max_width_cells = usize::from(max_width);
-    let suffix_width_cells = UnicodeWidthStr::width(suffix);
     if UnicodeWidthStr::width(content) <= max_width_cells {
-        content.to_string()
-    } else if max_width_cells <= suffix_width_cells {
-        prefix_fitting(suffix, max_width_cells)
+        return std::borrow::Cow::Borrowed(content);
+    }
+    let suffix_width_cells = UnicodeWidthStr::width(suffix);
+    if max_width_cells <= suffix_width_cells {
+        std::borrow::Cow::Owned(prefix_fitting(suffix, max_width_cells))
     } else {
         let mut kept = prefix_fitting(content, max_width_cells.saturating_sub(suffix_width_cells));
         kept.push_str(suffix);
-        kept
+        std::borrow::Cow::Owned(kept)
     }
+}
+
+/// Truncate cell content to fit within the specified width
+#[cfg(test)]
+fn truncate_cell(content: &str, max_width: u16, suffix: &str) -> String {
+    truncate_cell_cow(content, max_width, suffix).into_owned()
 }
 
 /// The longest prefix of `text` that fits in `cells` terminal cells, cut on a

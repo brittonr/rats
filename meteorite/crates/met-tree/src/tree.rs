@@ -55,12 +55,13 @@ pub struct TreeProps {
 pub fn Tree(props: TreeProps) -> Element {
     // The only local state: which row the browser focuses. Everything else is
     // derived from props during this render.
-    let mut active = use_signal(|| None::<String>);
+    let active = use_signal(|| None::<String>);
     let items = Rc::new(props.items.clone());
     let expanded = Rc::new(props.expanded.clone());
 
-    let state = tree_state(&items, &expanded, active.read().as_deref());
-    let projection = project_tree(&state);
+    let rows = tree_state(&items, &expanded, active.read().as_deref())
+        .map(|state| project_tree(&state).rows)
+        .unwrap_or_default();
     let class = format!("met-tree {}", props.class);
     let diagnostic = tree_catalog(1, &props.items)
         .err()
@@ -72,9 +73,8 @@ pub fn Tree(props: TreeProps) -> Element {
             class: "{class}",
             role: "tree",
             "data-tree-diagnostic": "{diagnostic}",
-            for row in projection.rows {
+            for row in rows {
                 {
-                    let row_id = row.id.clone();
                     let row_id_text = row.id.as_str().to_string();
                     let row_icon = props.items.iter().find(|item| item.id == row_id_text).and_then(|item| item.icon.clone());
                     let row_label = row.label.clone();
@@ -133,13 +133,15 @@ pub fn Tree(props: TreeProps) -> Element {
                                         active.set(Some(id.clone()));
                                         return;
                                     };
-                                    let (state, transition) = reduced_state(
+                                    let Some((state, transition)) = reduced_state(
                                         &items,
                                         &expanded,
                                         active.peek().as_deref(),
                                         Some(&id),
                                         message,
-                                    );
+                                    ) else {
+                                        return;
+                                    };
                                     emit_tree_outputs(&state, transition, on_select_key, on_toggle_key);
                                     let mut active = active;
                                     active.set(state.active().map(|id| id.as_str().to_string()));
@@ -167,13 +169,15 @@ pub fn Tree(props: TreeProps) -> Element {
                                         let expanded = expanded.clone();
                                         move |evt: MouseEvent| {
                                             evt.stop_propagation();
-                                            let (state, transition) = reduced_state(
+                                            let Some((state, transition)) = reduced_state(
                                                 &items,
                                                 &expanded,
                                                 active.peek().as_deref(),
                                                 Some(&id),
                                                 TreeMessage::Toggle,
-                                            );
+                                            ) else {
+                                                return;
+                                            };
                                             emit_tree_outputs(&state, transition, None, on_toggle_pointer);
                                             let mut active = active;
                                             active.set(state.active().map(|id| id.as_str().to_string()));
@@ -190,13 +194,15 @@ pub fn Tree(props: TreeProps) -> Element {
                                     let items = items.clone();
                                     let expanded = expanded.clone();
                                     move |_| {
-                                        let (state, transition) = reduced_state(
+                                        let Some((state, transition)) = reduced_state(
                                             &items,
                                             &expanded,
                                             active.peek().as_deref(),
                                             Some(&id),
                                             TreeMessage::Activate,
-                                        );
+                                        ) else {
+                                            return;
+                                        };
                                         emit_tree_outputs(&state, transition, on_select_pointer, None);
                                         let mut active = active;
                                         active.set(state.active().map(|id| id.as_str().to_string()));
@@ -213,11 +219,12 @@ pub fn Tree(props: TreeProps) -> Element {
 }
 
 /// State derived from the controlled props plus the local focus row.
-fn tree_state(items: &[TreeItem], expanded: &BTreeSet<String>, active: Option<&str>) -> TreeInteractionState {
-    let catalog = tree_catalog(1, items).unwrap_or_else(|_| TreeCatalog::new(1, vec![]).unwrap());
+fn tree_state(items: &[TreeItem], expanded: &BTreeSet<String>, active: Option<&str>) -> Option<TreeInteractionState> {
+    let catalog = tree_catalog(1, items)
+        .or_else(|_| TreeCatalog::new(1, vec![]))
+        .ok()?;
     let expanded = expanded.iter().map(TreeNodeId::from).filter(|id| catalog.has_children(id)).collect();
-    let mut state =
-        TreeInteractionState::new(catalog, expanded, TreePolicy::default()).expect("filtered tree state is valid");
+    let mut state = TreeInteractionState::new(catalog, expanded, TreePolicy::default()).ok()?;
     if let Some(active) = active {
         let generation = state.generation();
         let _ = reduce_tree(
@@ -228,7 +235,7 @@ fn tree_state(items: &[TreeItem], expanded: &BTreeSet<String>, active: Option<&s
             },
         );
     }
-    state
+    Some(state)
 }
 
 /// Applies one message against props-derived state, focusing `focus` first.
@@ -238,8 +245,8 @@ fn reduced_state(
     active: Option<&str>,
     focus: Option<&str>,
     message: TreeMessage,
-) -> (TreeInteractionState, TreeTransition) {
-    let mut state = tree_state(items, expanded, active);
+) -> Option<(TreeInteractionState, TreeTransition)> {
+    let mut state = tree_state(items, expanded, active)?;
     if let Some(focus) = focus {
         let generation = state.generation();
         let _ = reduce_tree(
@@ -251,7 +258,7 @@ fn reduced_state(
         );
     }
     let transition = reduce_tree(&mut state, message);
-    (state, transition)
+    Some((state, transition))
 }
 
 fn tree_catalog(
@@ -309,7 +316,7 @@ mod adapter_tests {
 
     #[test]
     fn browser_messages_use_shared_navigation_and_selection() {
-        let mut state = tree_state(&items(), &BTreeSet::new(), None);
+        let mut state = tree_state(&items(), &BTreeSet::new(), None).expect("valid tree state");
         let _ = reduce_tree(&mut state, TreeMessage::FirstChild);
         assert_eq!(state.active(), Some(&TreeNodeId::new("child")));
         let transition = reduce_tree(&mut state, TreeMessage::Activate);
@@ -321,19 +328,23 @@ mod adapter_tests {
         let invalid = vec![TreeItem::new("child", "Child").parent("missing")];
         let issues = tree_catalog(1, &invalid).unwrap_err();
         assert_eq!(issues[0].code, ratcore::headless_components::TreeDiagnosticCode::MissingParent);
+        let fallback = tree_state(&invalid, &BTreeSet::new(), None).expect("empty fallback state");
+        assert!(fallback.catalog().nodes().is_empty());
     }
 
     #[test]
     fn a_toggle_reports_the_expanded_set_the_parent_must_apply() {
         let items = items();
 
-        let (state, transition) = reduced_state(&items, &BTreeSet::new(), None, Some("root"), TreeMessage::Toggle);
+        let (state, transition) =
+            reduced_state(&items, &BTreeSet::new(), None, Some("root"), TreeMessage::Toggle).expect("toggle");
         assert!(transition.events.contains(&TreeEvent::ExpansionChanged));
         assert_eq!(expanded_ids(&state), BTreeSet::from(["root".to_string()]));
 
         // The parent applies that set: the next derivation collapses it again.
         let applied = expanded_ids(&state);
-        let (collapsed, transition) = reduced_state(&items, &applied, None, Some("root"), TreeMessage::Toggle);
+        let (collapsed, transition) =
+            reduced_state(&items, &applied, None, Some("root"), TreeMessage::Toggle).expect("collapse");
         assert!(transition.events.contains(&TreeEvent::ExpansionChanged));
         assert!(expanded_ids(&collapsed).is_empty());
     }
@@ -350,7 +361,8 @@ mod adapter_tests {
             })
         });
 
-        let (state, transition) = reduced_state(&items(), &BTreeSet::new(), None, Some("root"), TreeMessage::Toggle);
+        let (state, transition) =
+            reduced_state(&items(), &BTreeSet::new(), None, Some("root"), TreeMessage::Toggle).expect("toggle");
         emit_tree_outputs(&state, transition, None, Some(on_toggle));
 
         assert_eq!(
@@ -363,8 +375,8 @@ mod adapter_tests {
     #[test]
     fn props_alone_decide_which_rows_are_visible() {
         let items = items();
-        let collapsed = tree_state(&items, &BTreeSet::new(), None);
-        let expanded = tree_state(&items, &BTreeSet::from(["root".to_string()]), None);
+        let collapsed = tree_state(&items, &BTreeSet::new(), None).expect("collapsed");
+        let expanded = tree_state(&items, &BTreeSet::from(["root".to_string()]), None).expect("expanded");
 
         assert_eq!(collapsed.catalog().nodes().len(), 2);
         assert_eq!(expanded.catalog().nodes().len(), 2);

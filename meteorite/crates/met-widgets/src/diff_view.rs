@@ -102,6 +102,25 @@ impl DiffHunk {
     }
 }
 
+/// Canonical mutually-exclusive body state of a [`DiffFile`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DiffFileBody {
+    /// File is binary and no textual hunks are displayed.
+    Binary,
+    /// Provider did not supply displayable content for the given reason.
+    Unavailable { reason: String },
+    /// Textual hunks, optionally marked as truncated.
+    Hunks { hunks: Vec<DiffHunk>, truncated: bool },
+}
+
+/// Borrowed view of [`DiffFileBody`] used during rendering without cloning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffFileBodyRef<'a> {
+    Binary,
+    Unavailable { reason: &'a str },
+    Hunks { hunks: &'a [DiffHunk], truncated: bool },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiffFile {
     pub id: String,
@@ -143,6 +162,59 @@ impl DiffFile {
     pub fn with_hunks(mut self, hunks: Vec<DiffHunk>) -> Self {
         self.hunks = hunks;
         self
+    }
+
+    /// Sets the file's canonical body state, clearing conflicting legacy flags.
+    pub fn with_body(mut self, body: DiffFileBody) -> Self {
+        match body {
+            DiffFileBody::Binary => {
+                self.binary = true;
+                self.unavailable = None;
+                self.hunks.clear();
+                self.truncated = false;
+            }
+            DiffFileBody::Unavailable { reason } => {
+                self.binary = false;
+                self.unavailable = Some(reason);
+                self.hunks.clear();
+                self.truncated = false;
+            }
+            DiffFileBody::Hunks { hunks, truncated } => {
+                self.binary = false;
+                self.unavailable = None;
+                self.hunks = hunks;
+                self.truncated = truncated;
+            }
+        }
+        self
+    }
+
+    /// Resolves the canonical mutually-exclusive body state of this file.
+    pub fn body(&self) -> DiffFileBody {
+        if self.binary {
+            DiffFileBody::Binary
+        } else if let Some(reason) = &self.unavailable {
+            DiffFileBody::Unavailable { reason: reason.clone() }
+        } else {
+            DiffFileBody::Hunks {
+                hunks: self.hunks.clone(),
+                truncated: self.truncated,
+            }
+        }
+    }
+
+    /// Borrows the canonical mutually-exclusive body state of this file.
+    pub fn body_ref(&self) -> DiffFileBodyRef<'_> {
+        if self.binary {
+            DiffFileBodyRef::Binary
+        } else if let Some(reason) = self.unavailable.as_deref() {
+            DiffFileBodyRef::Unavailable { reason }
+        } else {
+            DiffFileBodyRef::Hunks {
+                hunks: &self.hunks,
+                truncated: self.truncated,
+            }
+        }
     }
 
     pub fn with_viewed(mut self, viewed: bool) -> Self {
@@ -536,8 +608,8 @@ pub fn DiffView(props: DiffViewProps) -> Element {
                                 if file.status == DiffFileStatus::Renamed {
                                     span { class: "met-diff-rename", "{rename_label}" }
                                 }
-                                if file.unavailable.is_some() {
-                                    span { class: "met-diff-unavailable", {file.unavailable.clone().unwrap_or_default()} }
+                                if let DiffFileBodyRef::Unavailable { reason } = file.body_ref() {
+                                    span { class: "met-diff-unavailable", "{reason}" }
                                 }
                                 button {
                                     r#type: "button",
@@ -555,139 +627,145 @@ pub fn DiffView(props: DiffViewProps) -> Element {
                                     if file.viewed { "Viewed" } else { "Mark viewed" }
                                 }
                             }
-                            if file.binary {
-                                p { class: "met-diff-empty", role: "status", "Binary content is not displayed" }
-                            } else if file.unavailable.is_some() {
-                                p { class: "{DIFF_DIAGNOSTIC_CLASS}", role: "alert", "Content unavailable" }
-                            } else if file.hunks.is_empty() {
-                                p { class: "met-diff-empty", role: "status", "No displayed hunks" }
-                            } else if mode == DiffMode::Split {
-                                div { class: "{DIFF_SPLIT_CLASS}",
-                                    for hunk in file.hunks.iter() {
-                                        {
-                                            let rows = split_rows(hunk);
-                                            rsx! {
-                                                div { key: "{hunk.id}", class: "met-diff-hunk",
-                                                    div { class: "met-diff-hunk-header", "{hunk.header}" }
-                                                    for (row_index, row) in rows.iter().enumerate() {
-                                                        div { key: "{hunk.id}-{row_index}", class: "met-diff-split-row",
-                                                            {split_cell(row.old, DiffSide::Old, &file.id, &selected, on_intent, &generation)}
-                                                            {split_cell(row.new, DiffSide::New, &file.id, &selected, on_intent, &generation)}
+                            match file.body_ref() {
+                                DiffFileBodyRef::Binary => rsx! {
+                                    p { class: "met-diff-empty", role: "status", "Binary content is not displayed" }
+                                },
+                                DiffFileBodyRef::Unavailable { .. } => rsx! {
+                                    p { class: "{DIFF_DIAGNOSTIC_CLASS}", role: "alert", "Content unavailable" }
+                                },
+                                DiffFileBodyRef::Hunks { hunks, .. } if hunks.is_empty() => rsx! {
+                                    p { class: "met-diff-empty", role: "status", "No displayed hunks" }
+                                },
+                                DiffFileBodyRef::Hunks { hunks, .. } if mode == DiffMode::Split => rsx! {
+                                    div { class: "{DIFF_SPLIT_CLASS}",
+                                        for hunk in hunks.iter() {
+                                            {
+                                                let rows = split_rows(hunk);
+                                                rsx! {
+                                                    div { key: "{hunk.id}", class: "met-diff-hunk",
+                                                        div { class: "met-diff-hunk-header", "{hunk.header}" }
+                                                        for (row_index, row) in rows.iter().enumerate() {
+                                                            div { key: "{hunk.id}-{row_index}", class: "met-diff-split-row",
+                                                                {split_cell(row.old, DiffSide::Old, &file.id, &selected, on_intent, &generation)}
+                                                                {split_cell(row.new, DiffSide::New, &file.id, &selected, on_intent, &generation)}
+                                                            }
                                                         }
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                            } else {
-                                for hunk in file.hunks.iter() {
-                                    div { key: "{hunk.id}", class: "met-diff-hunk",
-                                        div { class: "met-diff-hunk-header", "{hunk.header}" }
-                                        for (line_index, line) in hunk.lines.iter().enumerate() {
-                                            {
-                                                let line_number = line.old.or(line.new).unwrap_or_default();
-                                                let side = if line.old.is_some() { DiffSide::Old } else { DiffSide::New };
-                                                let selected_line = selected.as_ref().is_some_and(|selection| {
-                                                    selection.file_id == file.id
-                                                        && selection.side == side
-                                                        && selection.line == line_number
-                                                });
-                                                let generation = generation.clone();
-                                                let file_id = file.id.clone();
-                                                let line_class = join_classes(&[
-                                                    DIFF_LINE_CLASS,
-                                                    diff_kind_class(line.kind),
-                                                    if selected_line { DIFF_LINE_SELECTED_CLASS } else { "" },
-                                                ]);
-                                                let segments = line_segments(
-                                                    &CodeLine::new(line_number, line.text.clone()).with_spans(line.spans.clone()),
-                                                );
-                                                let line_annotations = file_annotations
-                                                    .iter()
-                                                    .filter(|annotation| annotation.side == side && annotation.line == line_number)
-                                                    .cloned()
-                                                    .collect::<Vec<_>>();
-                                                rsx! {
-                                                    div { key: "{hunk.id}-{line_index}", class: "{line_class}",
-                                                        span { class: "{DIFF_GUTTER_CLASS}",
-                                                            button {
-                                                                r#type: "button",
-                                                                class: "met-diff-gutter-number",
-                                                                disabled: line.old.is_none(),
-                                                                onclick: {
-                                                                    let generation = generation.clone();
-                                                                    let file_id = file_id.clone();
-                                                                    move |_| emit(
-                                                                        on_intent,
-                                                                        DiffIntent::SelectLine {
-                                                                            generation: generation.clone(),
-                                                                            selection: DiffSelection { file_id: file_id.clone(), side: DiffSide::Old, line: line_number },
-                                                                        },
-                                                                    )
-                                                                },
-                                                                {line.old.map(|number| number.to_string()).unwrap_or_default()}
-                                                            }
-                                                            button {
-                                                                r#type: "button",
-                                                                class: "met-diff-gutter-number",
-                                                                disabled: line.new.is_none(),
-                                                                onclick: {
-                                                                    let generation = generation.clone();
-                                                                    let file_id = file_id.clone();
-                                                                    move |_| emit(
-                                                                        on_intent,
-                                                                        DiffIntent::SelectLine {
-                                                                            generation: generation.clone(),
-                                                                            selection: DiffSelection { file_id: file_id.clone(), side: DiffSide::New, line: line_number },
-                                                                        },
-                                                                    )
-                                                                },
-                                                                {line.new.map(|number| number.to_string()).unwrap_or_default()}
-                                                            }
-                                                            span {
-                                                                class: "met-diff-marker",
-                                                                match line.kind {
-                                                                    DiffLineKind::Added => "+",
-                                                                    DiffLineKind::Removed => "-",
-                                                                    DiffLineKind::NoNewline => "\\",
-                                                                    DiffLineKind::Context => " ",
+                                },
+                                DiffFileBodyRef::Hunks { hunks, .. } => rsx! {
+                                    for hunk in hunks.iter() {
+                                        div { key: "{hunk.id}", class: "met-diff-hunk",
+                                            div { class: "met-diff-hunk-header", "{hunk.header}" }
+                                            for (line_index, line) in hunk.lines.iter().enumerate() {
+                                                {
+                                                    let line_number = line.old.or(line.new).unwrap_or_default();
+                                                    let side = if line.old.is_some() { DiffSide::Old } else { DiffSide::New };
+                                                    let selected_line = selected.as_ref().is_some_and(|selection| {
+                                                        selection.file_id == file.id
+                                                            && selection.side == side
+                                                            && selection.line == line_number
+                                                    });
+                                                    let generation = generation.clone();
+                                                    let file_id = file.id.clone();
+                                                    let line_class = join_classes(&[
+                                                        DIFF_LINE_CLASS,
+                                                        diff_kind_class(line.kind),
+                                                        if selected_line { DIFF_LINE_SELECTED_CLASS } else { "" },
+                                                    ]);
+                                                    let segments = line_segments(
+                                                        &CodeLine::new(line_number, line.text.clone()).with_spans(line.spans.clone()),
+                                                    );
+                                                    let line_annotations = file_annotations
+                                                        .iter()
+                                                        .filter(|annotation| annotation.side == side && annotation.line == line_number)
+                                                        .cloned()
+                                                        .collect::<Vec<_>>();
+                                                    rsx! {
+                                                        div { key: "{hunk.id}-{line_index}", class: "{line_class}",
+                                                            span { class: "{DIFF_GUTTER_CLASS}",
+                                                                button {
+                                                                    r#type: "button",
+                                                                    class: "met-diff-gutter-number",
+                                                                    disabled: line.old.is_none(),
+                                                                    onclick: {
+                                                                        let generation = generation.clone();
+                                                                        let file_id = file_id.clone();
+                                                                        move |_| emit(
+                                                                            on_intent,
+                                                                            DiffIntent::SelectLine {
+                                                                                generation: generation.clone(),
+                                                                                selection: DiffSelection { file_id: file_id.clone(), side: DiffSide::Old, line: line_number },
+                                                                            },
+                                                                        )
+                                                                    },
+                                                                    {line.old.map(|number| number.to_string()).unwrap_or_default()}
                                                                 }
-                                                            }
-                                                        }
-                                                        match segments {
-                                                            Ok(segments) => rsx! {
-                                                                span { class: "met-diff-line-text",
-                                                                    for (segment_index, segment) in segments.iter().enumerate() {
-                                                                        if let Some(class) = &segment.class {
-                                                                            span { key: "{segment_index}", class: "met-code-span {class}", "{segment.text}" }
-                                                                        } else {
-                                                                            span { key: "{segment_index}", "{segment.text}" }
-                                                                        }
+                                                                button {
+                                                                    r#type: "button",
+                                                                    class: "met-diff-gutter-number",
+                                                                    disabled: line.new.is_none(),
+                                                                    onclick: {
+                                                                        let generation = generation.clone();
+                                                                        let file_id = file_id.clone();
+                                                                        move |_| emit(
+                                                                            on_intent,
+                                                                            DiffIntent::SelectLine {
+                                                                                generation: generation.clone(),
+                                                                                selection: DiffSelection { file_id: file_id.clone(), side: DiffSide::New, line: line_number },
+                                                                            },
+                                                                        )
+                                                                    },
+                                                                    {line.new.map(|number| number.to_string()).unwrap_or_default()}
+                                                                }
+                                                                span {
+                                                                    class: "met-diff-marker",
+                                                                    match line.kind {
+                                                                        DiffLineKind::Added => "+",
+                                                                        DiffLineKind::Removed => "-",
+                                                                        DiffLineKind::NoNewline => "\\",
+                                                                        DiffLineKind::Context => " ",
                                                                     }
                                                                 }
-                                                            },
-                                                            Err(_) => rsx! {
-                                                                span { class: "met-diff-line-text", "{line.text}" }
-                                                                span { class: "{DIFF_DIAGNOSTIC_CLASS}", role: "alert", "Invalid highlighting" }
-                                                            },
-                                                        }
-                                                        for (annotation_index, annotation) in line_annotations.iter().enumerate() {
-                                                            button {
-                                                                key: "annotation-{annotation_index}",
-                                                                r#type: "button",
-                                                                class: "{DIFF_ANNOTATION_CLASS}",
-                                                                title: "{annotation.details}",
-                                                                onclick: {
-                                                                    let generation = generation.clone();
-                                                                    let file_id = file_id.clone();
-                                                                    let line = line_number;
-                                                                    move |_| emit(
-                                                                        on_intent,
-                                                                        DiffIntent::OpenAnnotation { generation: generation.clone(), file_id: file_id.clone(), line },
-                                                                    )
+                                                            }
+                                                            match segments {
+                                                                Ok(segments) => rsx! {
+                                                                    span { class: "met-diff-line-text",
+                                                                        for (segment_index, segment) in segments.iter().enumerate() {
+                                                                            if let Some(class) = &segment.class {
+                                                                                span { key: "{segment_index}", class: "met-code-span {class}", "{segment.text}" }
+                                                                            } else {
+                                                                                span { key: "{segment_index}", "{segment.text}" }
+                                                                            }
+                                                                        }
+                                                                    }
                                                                 },
-                                                                "{annotation.label}"
+                                                                Err(_) => rsx! {
+                                                                    span { class: "met-diff-line-text", "{line.text}" }
+                                                                    span { class: "{DIFF_DIAGNOSTIC_CLASS}", role: "alert", "Invalid highlighting" }
+                                                                },
+                                                            }
+                                                            for (annotation_index, annotation) in line_annotations.iter().enumerate() {
+                                                                button {
+                                                                    key: "annotation-{annotation_index}",
+                                                                    r#type: "button",
+                                                                    class: "{DIFF_ANNOTATION_CLASS}",
+                                                                    title: "{annotation.details}",
+                                                                    onclick: {
+                                                                        let generation = generation.clone();
+                                                                        let file_id = file_id.clone();
+                                                                        let line = line_number;
+                                                                        move |_| emit(
+                                                                            on_intent,
+                                                                            DiffIntent::OpenAnnotation { generation: generation.clone(), file_id: file_id.clone(), line },
+                                                                        )
+                                                                    },
+                                                                    "{annotation.label}"
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -695,9 +773,9 @@ pub fn DiffView(props: DiffViewProps) -> Element {
                                             }
                                         }
                                     }
-                                }
+                                },
                             }
-                            if file.truncated || model.completeness.truncated {
+                            if matches!(file.body_ref(), DiffFileBodyRef::Hunks { truncated: true, .. }) || model.completeness.truncated {
                                 p { class: "met-diff-truncated", role: "status", "Content is incomplete; omitted material is not reviewed" }
                             }
                         }
@@ -900,5 +978,32 @@ mod tests {
 
         assert!(model.files[0].truncated);
         assert!(model.completeness.truncated);
+        assert!(matches!(
+            model.files[0].body_ref(),
+            DiffFileBodyRef::Hunks { truncated: true, .. }
+        ));
+    }
+
+    #[test]
+    fn diff_file_body_enum_normalizes_mutually_exclusive_states() {
+        let binary = DiffFile::new("b", DiffFileStatus::Modified).with_body(DiffFileBody::Binary);
+        assert_eq!(binary.body(), DiffFileBody::Binary);
+        assert!(binary.binary);
+        assert!(binary.unavailable.is_none());
+        assert!(!binary.truncated);
+
+        let unavailable = DiffFile::new("u", DiffFileStatus::Modified)
+            .with_body(DiffFileBody::Unavailable { reason: "denied".into() });
+        assert_eq!(
+            unavailable.body(),
+            DiffFileBody::Unavailable { reason: "denied".into() }
+        );
+        assert!(!unavailable.binary);
+
+        let hunks = DiffFile::new("h", DiffFileStatus::Modified).with_body(DiffFileBody::Hunks {
+            hunks: vec![DiffHunk::new("h1", "@@", 1, 1, vec![DiffLine::context(1, 1, "ok")])],
+            truncated: true,
+        });
+        assert!(matches!(hunks.body(), DiffFileBody::Hunks { truncated: true, .. }));
     }
 }

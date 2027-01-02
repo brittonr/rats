@@ -3,8 +3,9 @@ use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
 use crate::browser_runtime::{
-    BrowserGeometryFacts, BrowserGeometryState, BrowserInputSource, BrowserLifecycleState,
-    ExtendedBrowserInput, ExtendedInputDiagnostic, ExtendedInputOutcome, ExtendedInputState,
+    BoundedDispatchQueue, BrowserGeometryFacts, BrowserGeometryState, BrowserInputSource,
+    BrowserLifecycleState, DirtyFrameScheduler, ExtendedBrowserInput, ExtendedInputDiagnostic,
+    ExtendedInputOutcome, ExtendedInputState,
 };
 use ratcore::subwayrat_web_renderer::{
     RatzillaKeyInput, RatzillaMouseInput, adapt_ratzilla_key_input, adapt_ratzilla_mouse_input,
@@ -27,6 +28,7 @@ const NO_BUTTON: i32 = -1;
 const DIRECT_LISTENER_COUNT: u16 = 17;
 const PIXELS_PER_WHEEL_ROW: f64 = 16.0;
 const PAGE_WHEEL_ROWS: f64 = 24.0;
+const MAX_DISPATCH_MAILBOX: usize = 256;
 
 thread_local! {
     static ACTIVE_MOUNT: RefCell<Option<Rc<WasmMount>>> = const { RefCell::new(None) };
@@ -212,6 +214,17 @@ struct WasmMount {
     terminal: RefCell<Option<WebTerminal>>,
     listeners: RefCell<Vec<DomListener>>,
     redraw: RefCell<Option<Closure<dyn FnMut()>>>,
+    scheduler: DirtyFrameScheduler,
+    mailbox: BoundedDispatchQueue<crate::Message>,
+    is_drawing: Cell<bool>,
+}
+
+struct DrawGuard<'a>(&'a Cell<bool>);
+
+impl Drop for DrawGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
 }
 
 struct RuntimeState {
@@ -446,6 +459,9 @@ impl WasmMount {
             terminal: RefCell::new(Some(terminal)),
             listeners: RefCell::new(Vec::new()),
             redraw: RefCell::new(None),
+            scheduler: DirtyFrameScheduler::new(),
+            mailbox: BoundedDispatchQueue::new(MAX_DISPATCH_MAILBOX),
+            is_drawing: Cell::new(false),
         });
         mount.install_ratzilla_handlers()?;
         mount.install_dom_handlers()?;
@@ -707,7 +723,7 @@ impl WasmMount {
             false,
             self,
             |mount, _| {
-                mount.runtime.borrow_mut().lifecycle.host_attached = false;
+                mount.runtime.borrow_mut().lifecycle.detach_host();
                 mount.request_cleanup("detached");
                 schedule_cleanup_later(mount);
             },
@@ -731,45 +747,92 @@ impl WasmMount {
                 return;
             };
             if mount.runtime.borrow().cleanup_requested.is_some() {
+                mount.scheduler.set_frame_scheduled(false);
                 mount.cleanup_now();
                 release_retired_later(&mount);
                 return;
             }
-            mount.draw_frame();
-            if mount.runtime.borrow().lifecycle.redraw_registered {
-                mount.request_next_frame();
+            if mount.scheduler.begin_scheduled_frame() {
+                mount.draw_frame();
+            }
+            if (mount.scheduler.is_dirty() || mount.runtime.borrow().cleanup_requested.is_some())
+                && mount.runtime.borrow().lifecycle.is_redraw_registered()
+            {
+                mount.schedule_redraw();
             }
         }) as Box<dyn FnMut()>);
         self.redraw.replace(Some(callback));
-        self.request_next_frame();
+        // Paint frame 0 synchronously so initial mount does not stall for a VSync miss.
+        self.scheduler.clear_dirty();
+        self.draw_frame();
+        if (self.scheduler.is_dirty() || self.runtime.borrow().cleanup_requested.is_some())
+            && self.runtime.borrow().lifecycle.is_redraw_registered()
+        {
+            self.schedule_redraw();
+        }
     }
 
-    fn request_next_frame(&self) {
+    fn mark_dirty_and_schedule(&self) {
+        let should_request = self.scheduler.mark_dirty();
+        if should_request && !self.is_drawing.get() {
+            self.schedule_redraw();
+        }
+    }
+
+    fn schedule_redraw(&self) {
+        if self.scheduler.is_frame_scheduled() {
+            return;
+        }
+        if !self.runtime.borrow().lifecycle.is_redraw_registered() {
+            return;
+        }
+        if self.request_next_frame() {
+            self.scheduler.set_frame_scheduled(true);
+        }
+    }
+
+    fn request_next_frame(&self) -> bool {
         let Some(window) = web_sys::window() else {
             self.record_runtime_diagnostic("window-unavailable");
-            return;
+            return false;
         };
         let redraw = self.redraw.borrow();
         let Some(callback) = redraw.as_ref() else {
             self.record_runtime_diagnostic("redraw-registration-missing");
-            return;
+            return false;
         };
         if window
             .request_animation_frame(callback.as_ref().unchecked_ref())
             .is_err()
         {
             self.record_runtime_diagnostic("redraw-request-failed");
+            return false;
         }
+        true
     }
 
     fn draw_frame(&self) {
+        if self.is_drawing.replace(true) {
+            self.scheduler.mark_dirty();
+            return;
+        }
+        let _draw_guard = DrawGuard(&self.is_drawing);
+        #[cfg(feature = "tracing")]
+        let _frame_span = tracing::info_span!(
+            "web.frame",
+            component = "rat-ratzilla",
+            embedded = self.host_id.is_some()
+        )
+        .entered();
         let mut terminal_ref = self.terminal.borrow_mut();
         let Some(terminal) = terminal_ref.as_mut() else {
+            drop(terminal_ref);
             self.record_runtime_diagnostic("backend-unavailable");
             return;
         };
         let embedded_size = if let Some(host_id) = self.host_id.as_deref() {
             let Ok(area) = embedded_terminal_area(host_id, terminal.backend()) else {
+                drop(terminal_ref);
                 self.record_runtime_diagnostic("backend-size-failed");
                 return;
             };
@@ -778,6 +841,7 @@ impl WasmMount {
             if needs_resize {
                 terminal.backend_mut().set_embedded_size(area.as_size());
                 if terminal.resize(area).is_err() {
+                    drop(terminal_ref);
                     self.record_runtime_diagnostic("backend-resize-failed");
                     return;
                 }
@@ -786,6 +850,7 @@ impl WasmMount {
             Some(next_size)
         } else {
             if terminal.autoresize().is_err() {
+                drop(terminal_ref);
                 self.record_runtime_diagnostic("backend-resize-failed");
                 return;
             }
@@ -795,51 +860,84 @@ impl WasmMount {
             Size::new(columns, rows)
         } else {
             let Ok(size) = terminal.size() else {
+                drop(terminal_ref);
                 self.record_runtime_diagnostic("backend-size-failed");
                 return;
             };
             size
         };
         self.refresh_geometry(size.width, size.height);
+        // Clear dirty right before painting so geometry updates applied during
+        // refresh_geometry are captured in this frame without scheduling a spare rAF.
+        self.scheduler.clear_dirty();
         let model = self.model.clone();
         let state = self.state.clone();
-        if terminal
-            .draw(|frame| crate::render(frame, &model, &state.borrow()))
-            .is_err()
-        {
+        let draw_result = {
+            #[cfg(feature = "tracing")]
+            let _draw_span = tracing::info_span!(
+                "web.ratatui_draw",
+                component = "rat-ratzilla",
+                width = size.width,
+                height = size.height
+            )
+            .entered();
+            terminal.draw(|frame| crate::render(frame, &model, &state.borrow()))
+        };
+        if draw_result.is_err() {
+            drop(terminal_ref);
             self.record_runtime_diagnostic("backend-draw-failed");
         }
     }
 
     fn refresh_geometry(&self, columns: u16, rows: u16) {
-        let mut runtime = self.runtime.borrow_mut();
-        if !runtime.measurement_dirty && runtime.geometry.accepted().is_some() {
-            return;
+        {
+            let runtime = self.runtime.borrow();
+            if !runtime.measurement_dirty && runtime.geometry.accepted().is_some() {
+                return;
+            }
         }
+        #[cfg(feature = "tracing")]
+        let _measure_span = tracing::info_span!(
+            "web.dom_measure",
+            component = "rat-ratzilla",
+            columns,
+            rows
+        )
+        .entered();
         let Some((width, height, attached)) = self.host_measurement() else {
             self.record_runtime_diagnostic("host-measurement-unavailable");
             return;
         };
         let cell_width = width / f64::from(columns.max(1));
         let cell_height = height / f64::from(rows.max(1));
-        let is_resize = runtime.geometry.accepted().is_some();
-        let generation = runtime.next_geometry_generation;
-        let facts = BrowserGeometryFacts {
-            generation,
-            host_width_pixels: width,
-            host_height_pixels: height,
-            cell_width_pixels: cell_width,
-            cell_height_pixels: cell_height,
-            grid_columns: columns,
-            grid_rows: rows,
-            device_scale: web_sys::window().map_or(1.0, |window| window.device_pixel_ratio()),
-            attached,
+        let device_scale = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+        let outcome = {
+            let mut runtime = self.runtime.borrow_mut();
+            let is_resize = runtime.geometry.accepted().is_some();
+            let generation = runtime.next_geometry_generation;
+            let facts = BrowserGeometryFacts {
+                generation,
+                host_width_pixels: width,
+                host_height_pixels: height,
+                cell_width_pixels: cell_width,
+                cell_height_pixels: cell_height,
+                grid_columns: columns,
+                grid_rows: rows,
+                device_scale,
+                attached,
+            };
+            match runtime.geometry.accept(facts) {
+                Ok(()) => {
+                    let _ = runtime.geometry.mark_visible_frame(generation);
+                    runtime.next_geometry_generation = generation.saturating_add(1);
+                    runtime.measurement_dirty = false;
+                    Ok((generation, is_resize))
+                }
+                Err(diagnostic) => Err(diagnostic),
+            }
         };
-        match runtime.geometry.accept(facts) {
-            Ok(()) => {
-                let _ = runtime.geometry.mark_visible_frame(generation);
-                runtime.next_geometry_generation = generation.saturating_add(1);
-                runtime.measurement_dirty = false;
+        match outcome {
+            Ok((generation, is_resize)) => {
                 let status = format!(
                     "measurement={}x{} gen={} frame={}",
                     columns, rows, generation, generation
@@ -864,8 +962,10 @@ impl WasmMount {
         }
         if self.state.borrow().splat_visible {
             if let Some(input) = crate::splat::map_key_label(&key_label(&event.code)) {
-                let mut state = self.state.borrow_mut();
-                let _ = state.splat.apply(input);
+                let changed = self.state.borrow_mut().splat.apply(input).unwrap_or(false);
+                if changed {
+                    self.mark_dirty_and_schedule();
+                }
                 return;
             }
         }
@@ -955,7 +1055,7 @@ impl WasmMount {
             event_type,
             "pointerup" | "pointercancel" | "lostpointercapture"
         ) {
-            self.runtime.borrow_mut().lifecycle.capture = None;
+            self.runtime.borrow_mut().lifecycle.clear_capture();
             let _ = self.release_grid_pointer_capture(pointer_id);
             set_body_attribute("data-ratzilla-capture", "none");
         }
@@ -1002,15 +1102,26 @@ impl WasmMount {
     }
 
     /// Applies one message through the pure update and commits the returned
-    /// state. Handlers never mutate the shared state directly.
+    /// state through a bounded non-re-entrant mailbox pump. Handlers never
+    /// mutate the shared state directly and re-entrant DOM callbacks enqueue
+    /// instead of panicking on `RefCell::borrow_mut()`.
     fn dispatch(&self, message: crate::Message) {
-        let transition = crate::update(&self.model, &self.state.borrow(), message);
-        *self.state.borrow_mut() = transition.state;
-        record_fixture_state(&self.state.borrow());
+        let drained = self.mailbox.dispatch(message, |queued| {
+            let transition = {
+                let current = self.state.borrow();
+                crate::update(&self.model, &current, queued)
+            };
+            let snapshot = transition.state.clone();
+            *self.state.borrow_mut() = transition.state;
+            record_fixture_state(&snapshot);
+        });
+        if drained > 0 {
+            self.mark_dirty_and_schedule();
+        }
     }
 
     fn is_active(&self) -> bool {
-        self.runtime.borrow().lifecycle.mounted
+        self.runtime.borrow().lifecycle.is_mounted()
     }
 
     fn event_targets_grid(&self, event: &Event) -> bool {
@@ -1059,16 +1170,26 @@ impl WasmMount {
     }
 
     fn request_cleanup(&self, reason: &'static str) {
-        let mut runtime = self.runtime.borrow_mut();
-        if runtime.cleanup_requested.is_none() {
-            runtime.cleanup_requested = Some(reason);
+        let requested = {
+            let mut runtime = self.runtime.borrow_mut();
+            if runtime.cleanup_requested.is_none() {
+                runtime.cleanup_requested = Some(reason);
+                true
+            } else {
+                false
+            }
+        };
+        if requested {
+            self.schedule_redraw();
         }
     }
 
     fn cleanup_now(&self) {
-        if !self.runtime.borrow().lifecycle.mounted {
+        if !self.runtime.borrow().lifecycle.is_mounted() {
             return;
         }
+        self.scheduler.clear_dirty();
+        self.scheduler.set_frame_scheduled(false);
         let reason = self.runtime.borrow().cleanup_requested.unwrap_or("cleanup");
         {
             let mut runtime = self.runtime.borrow_mut();

@@ -83,6 +83,10 @@ impl AccessPredictor {
     }
 
     fn predictions(&self, current: &str, should_filter: bool) -> Vec<(String, f64)> {
+        debug_assert!(
+            (MIN_CONFIDENCE_THRESHOLD..=MAX_CONFIDENCE_THRESHOLD).contains(&self.confidence_threshold),
+            "confidence threshold must stay within [0.0, 1.0]"
+        );
         let Some(transitions) = self.patterns.get(current) else {
             return Vec::new();
         };
@@ -107,6 +111,7 @@ impl AccessPredictor {
         // Most likely first; equally likely targets by key, because `transitions` is a
         // `HashMap` and its iteration order differs between instances and runs.
         predictions.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        debug_assert!(predictions.len() <= MAX_TRANSITION_CAPACITY, "predictions bounded per key");
         predictions
     }
 }
@@ -118,8 +123,8 @@ impl Default for AccessPredictor {
 }
 
 fn count_as_u64(count: usize) -> u64 {
-    match u64::try_from(count) {
-        Ok(value) => value,
-        Err(_) => u64::MAX,
+    if let Ok(value) = u64::try_from(count) {
+        return value;
     }
+    u64::from(MAX_PREDICTOR_PATTERNS)
 }
