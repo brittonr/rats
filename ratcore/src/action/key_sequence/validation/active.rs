@@ -79,18 +79,20 @@ fn active_layer_diagnostics(
                 .with_layer(item.layer_id.clone()),
             );
         }
-        if !layer.enabled {
-            diagnostics.push(
-                BindingCatalogDiagnostic::new(
-                    BindingCatalogDiagnosticCode::DisabledLayer,
-                    "active.layers",
-                    layer
-                        .disabled_reason
-                        .clone()
-                        .unwrap_or_else(|| "active layer is disabled".to_string()),
-                )
-                .with_layer(item.layer_id.clone()),
-            );
+        match layer.availability() {
+            super::super::catalog::BindingAvailability::Enabled => {}
+            super::super::catalog::BindingAvailability::Disabled { reason } => {
+                diagnostics.push(
+                    BindingCatalogDiagnostic::new(
+                        BindingCatalogDiagnosticCode::DisabledLayer,
+                        "active.layers",
+                        reason
+                            .map(str::to_string)
+                            .unwrap_or_else(|| "active layer is disabled".to_string()),
+                    )
+                    .with_layer(item.layer_id.clone()),
+                );
+            }
         }
     }
     diagnostics

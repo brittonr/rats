@@ -138,7 +138,11 @@ impl<'a> RouteScanner<'a> {
                 .contexts
                 .contains_key(&registration.owner_context)
         );
-        if !context.enabled || !registration.enablement.is_enabled() {
+        if !matches!(
+            context.availability(),
+            super::super::model::owners::ContextAvailability::Enabled
+        ) || !registration.enablement.is_enabled()
+        {
             self.evidence.has_disabled = true;
             self.rejected_registrations.push(registration.id.clone());
             return (super::super::model::ActionRouteDecision::Disabled, false);

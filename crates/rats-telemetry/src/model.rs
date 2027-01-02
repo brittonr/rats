@@ -6,7 +6,7 @@ pub const MAX_RECORDED_SPANS: u32 = 262_144;
 /// Schema version for the component bottleneck report.
 pub const BOTTLENECK_SCHEMA: &str = "rats.telemetry.component-bottlenecks.v1";
 
-/// One completed tracing span captured by [`crate::ComponentTelemetryLayer`].
+/// One completed tracing span captured by [`crate::SpanCollector`].
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct RecordedSpan {
     /// Deterministic 16-hex-char OpenTelemetry span identifier.
