@@ -563,7 +563,7 @@ pub fn project_draw_data_with_order(
                 };
                 for index in order.iter().rev() {
                     if let Some(gaussian) = items.get(*index as usize)
-                        && let Some(instance) = projector.project(gaussian)
+                        && let Some(instance) = projector.project(&gaussian)
                     {
                         data.gaussians.push(instance);
                     }
@@ -715,7 +715,7 @@ pub fn project_gaussian_buffer(
         else {
             break;
         };
-        if projector.project_into(gaussian, slot) {
+        if projector.project_into(&gaussian, slot) {
             written += 1;
         }
     }
@@ -843,9 +843,10 @@ pub fn gaussian_sort_keys(scene: &SplatScene, camera: &Camera) -> Option<Vec<u16
     };
     Some(
         items
+            .positions()
             .iter()
-            .map(|gaussian| {
-                let depth = camera.view_depth(gaussian.position).unwrap_or(f32::INFINITY);
+            .map(|&position| {
+                let depth = camera.view_depth(position).unwrap_or(f32::INFINITY);
                 splat_core::quantize_depth(depth, camera.near, camera.far)
             })
             .collect(),

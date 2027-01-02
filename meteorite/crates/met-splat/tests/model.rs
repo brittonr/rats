@@ -112,8 +112,8 @@ fn gaussian_instances_are_back_to_front() {
     };
     let sorted = splat_core::sort_scene(&scene, &camera).expect("sorts").indices(0).expect("sorted").to_vec();
     assert_eq!(data.gaussian_count(), items.len());
-    let front = items[sorted[0] as usize].position;
-    let back = items[sorted[sorted.len() - 1] as usize].position;
+    let front = items.positions()[sorted[0] as usize];
+    let back = items.positions()[sorted[sorted.len() - 1] as usize];
     let front_center = project_center(&camera, front);
     let back_center = project_center(&camera, back);
     assert!(

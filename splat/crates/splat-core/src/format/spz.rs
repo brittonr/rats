@@ -16,7 +16,7 @@ use flate2::write::GzEncoder;
 use super::LoadLimits;
 use crate::error::SplatError;
 use crate::math::{SH_C0, normalize_quaternion};
-use crate::primitive::{Gaussian, PrimitiveSet, SplatScene};
+use crate::primitive::{Gaussian, GaussianCloud, PrimitiveSet, SplatScene};
 
 const FORMAT: &str = "spz";
 const MAGIC: u32 = 0x5053_474e;
@@ -68,7 +68,10 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             detail: "fractional bits exceed 24".to_string(),
         });
     }
-    let count = point_count as usize;
+    let count = usize::try_from(point_count).map_err(|_| SplatError::Malformed {
+        format: FORMAT,
+        detail: "point count does not fit usize".to_string(),
+    })?;
     let positions_bytes = count.checked_mul(9).ok_or_else(|| SplatError::Malformed {
         format: FORMAT,
         detail: "position array length overflow".to_string(),
@@ -101,8 +104,12 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
     let scale_offset = color_offset.saturating_add(triple_bytes);
     let rotation_offset = scale_offset.saturating_add(triple_bytes);
     let position_scale = 1.0 / (1_u32 << fractional_bits) as f32;
-    let mut gaussians = Vec::with_capacity(count);
-    for index in 0..count {
+    let mut gaussians = GaussianCloud::with_capacity(count);
+    for index_u32 in 0..point_count {
+        let index = usize::try_from(index_u32).map_err(|_| SplatError::Malformed {
+            format: FORMAT,
+            detail: "point index does not fit usize".to_string(),
+        })?;
         let base = position_offset.saturating_add(index.saturating_mul(9));
         let base3 = base.saturating_add(3);
         let base6 = base.saturating_add(6);
@@ -113,9 +120,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             read_fixed24(&data[base6..base9]) * position_scale,
         ];
         if !position.iter().all(|value| value.is_finite()) {
-            return Err(SplatError::NonFinite {
-                index: u32::try_from(index).unwrap_or(u32::MAX),
-            });
+            return Err(SplatError::NonFinite { index: index_u32 });
         }
         let opacity = f32::from(data[alpha_offset.saturating_add(index)]) / 255.0;
         let idx3 = index.saturating_mul(3);
@@ -132,9 +137,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             decode_scale(data[s_base.saturating_add(2)]),
         ];
         if !scale.iter().all(|value| value.is_finite() && *value > 0.0) {
-            return Err(SplatError::NonFinite {
-                index: u32::try_from(index).unwrap_or(u32::MAX),
-            });
+            return Err(SplatError::NonFinite { index: index_u32 });
         }
         let r_base = rotation_offset.saturating_add(idx3);
         let x = decode_rotation(data[r_base]);
@@ -201,7 +204,7 @@ fn decompress(bytes: &[u8], limits: &LoadLimits) -> Result<Vec<u8>, SplatError> 
 
 /// Encodes raw SPZ bytes with a zero-mtime gzip wrapper.
 pub(crate) fn compress(raw: &[u8]) -> Result<Vec<u8>, SplatError> {
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::new(6));
     encoder
         .write_all(raw)
         .map_err(|error| SplatError::Decompression {

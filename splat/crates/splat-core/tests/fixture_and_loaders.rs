@@ -8,9 +8,9 @@ use splat_core::format::{LoadLimits, SplatFormat, detect_format, load_scene};
 use splat_core::primitive::{PrimitiveSet, SplatScene};
 use splat_core::{Gaussian, MeshVertex};
 
-fn gaussians(scene: &SplatScene) -> &[Gaussian] {
+fn gaussians(scene: &SplatScene) -> Vec<Gaussian> {
     match &scene.sets()[0] {
-        PrimitiveSet::Gaussians(items) => items,
+        PrimitiveSet::Gaussians(cloud) => cloud.to_vec(),
         other => panic!("expected Gaussians, got {other:?}"),
     }
 }

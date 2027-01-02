@@ -276,5 +276,13 @@ fn ply_rejects_out_of_order_and_unknown_rest_counts() {
     let PrimitiveSet::Gaussians(items) = &loaded.sets()[0] else {
         panic!("expected Gaussians");
     };
-    assert_eq!(items[0].higher_sh.expect("degree 1").degree(), 1);
+    assert_eq!(
+        items
+            .get(0)
+            .expect("first gaussian")
+            .higher_sh
+            .expect("degree 1")
+            .degree(),
+        1
+    );
 }

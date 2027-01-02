@@ -134,37 +134,15 @@ pub fn sort_scene(scene: &SplatScene, camera: &Camera) -> Result<SortedScene, Sp
     let orders = scene
         .sets()
         .iter()
-        .enumerate()
-        .map(|(set_index, set)| sort_set(scene, set_index, set, &view, camera.near, camera.far))
+        .map(|set| sort_set(set, &view, camera.near, camera.far))
         .collect();
     Ok(SortedScene { orders })
 }
 
-fn sort_set(
-    scene: &SplatScene,
-    set_index: usize,
-    set: &PrimitiveSet,
-    view: &View,
-    near: f32,
-    far: f32,
-) -> SortOrder {
+fn sort_set(set: &PrimitiveSet, view: &View, near: f32, far: f32) -> SortOrder {
     debug_assert!(far > near);
     let order = match set {
-        PrimitiveSet::Gaussians(items) => {
-            if let Some(cloud) = scene.gaussian_cloud(set_index) {
-                sort_positions_fused(cloud.positions(), view, near, far)
-            } else {
-                let mut keys = Vec::with_capacity(items.len());
-                for gaussian in items {
-                    keys.push(quantize_depth(
-                        view.view_depth(gaussian.position),
-                        near,
-                        far,
-                    ));
-                }
-                radix_sort(&keys)
-            }
-        }
+        PrimitiveSet::Gaussians(cloud) => sort_positions_fused(cloud.positions(), view, near, far),
         PrimitiveSet::SoftTriangles(items) => {
             let mut keys = Vec::with_capacity(items.len());
             for triangle in items {
@@ -216,10 +194,16 @@ fn sort_positions_fused(positions: &[[f32; 3]], view: &View, near: f32, far: f32
     let mut parts: Vec<LocalBucketPart> = Vec::with_capacity(threads);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(threads);
-        for (chunk_idx, pos_chunk) in positions.chunks(chunk_size).enumerate() {
-            let base = chunk_idx.saturating_mul(chunk_size);
+        let mut base = 0_u32;
+        for pos_chunk in positions.chunks(chunk_size) {
+            let start_idx = base;
+            let chunk_len_u32 = u32::try_from(pos_chunk.len()).ok();
+            debug_assert!(chunk_len_u32.is_some());
+            if let Some(delta) = chunk_len_u32 {
+                base = base.saturating_add(delta);
+            }
             handles.push(
-                scope.spawn(move || bucket_positions_chunk(pos_chunk, base, view, near, far)),
+                scope.spawn(move || bucket_positions_chunk(pos_chunk, start_idx, view, near, far)),
             );
         }
         for handle in handles {
@@ -263,9 +247,15 @@ pub fn radix_sort(keys: &[u16]) -> Vec<u32> {
     let mut parts: Vec<LocalBucketPart> = Vec::with_capacity(threads);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(threads);
-        for (chunk_idx, key_chunk) in keys.chunks(chunk_size).enumerate() {
-            let base = chunk_idx.saturating_mul(chunk_size);
-            handles.push(scope.spawn(move || bucket_keys_chunk(key_chunk, base)));
+        let mut base = 0_u32;
+        for key_chunk in keys.chunks(chunk_size) {
+            let start_idx = base;
+            let chunk_len_u32 = u32::try_from(key_chunk.len()).ok();
+            debug_assert!(chunk_len_u32.is_some());
+            if let Some(delta) = chunk_len_u32 {
+                base = base.saturating_add(delta);
+            }
+            handles.push(scope.spawn(move || bucket_keys_chunk(key_chunk, start_idx)));
         }
         for handle in handles {
             if let Ok(part) = handle.join() {
@@ -293,36 +283,54 @@ fn radix_sort_with_histograms(
     let lo_uniform = counts_lo.contains(&len);
 
     if lo_uniform && hi_uniform {
-        return (0..len)
-            .map(|idx| u32::try_from(idx).unwrap_or(u32::MAX))
-            .collect();
+        let mut out = Vec::with_capacity(len);
+        let mut idx = 0_u32;
+        for _ in 0..len {
+            out.push(idx);
+            idx = idx.saturating_add(1);
+        }
+        return out;
     }
 
     prefix_sum_256(&mut counts_lo);
-    let mut pass0 = vec![0_u32; len];
-    if lo_uniform {
-        for (idx, slot) in pass0.iter_mut().enumerate() {
-            *slot = u32::try_from(idx).unwrap_or(u32::MAX);
-        }
-    } else {
-        for (idx, &key) in keys.iter().enumerate() {
+    if hi_uniform {
+        let mut pass0 = vec![0_u32; len];
+        let mut idx = 0_u32;
+        for &key in keys {
             let bucket = usize::from(key & 0xff);
             let dst = counts_lo[bucket];
             counts_lo[bucket] = dst.wrapping_add(1);
-            pass0[dst] = u32::try_from(idx).unwrap_or(u32::MAX);
+            pass0[dst] = idx;
+            idx = idx.saturating_add(1);
         }
-    }
-
-    if hi_uniform {
         debug_assert_eq!(pass0.len(), len);
         return pass0;
     }
 
+    let mut pass0 = vec![(0_u8, 0_u32); len];
+    if lo_uniform {
+        let mut idx = 0_u32;
+        for (&key, slot) in keys.iter().zip(pass0.iter_mut()) {
+            let [_, hi_byte] = key.to_le_bytes();
+            *slot = (hi_byte, idx);
+            idx = idx.saturating_add(1);
+        }
+    } else {
+        let mut idx = 0_u32;
+        for &key in keys {
+            let [lo_byte, hi_byte] = key.to_le_bytes();
+            let bucket = usize::from(lo_byte);
+            let dst = counts_lo[bucket];
+            counts_lo[bucket] = dst.wrapping_add(1);
+            pass0[dst] = (hi_byte, idx);
+            idx = idx.saturating_add(1);
+        }
+    }
+
     prefix_sum_256(&mut counts_hi);
     let mut pass1 = vec![0_u32; len];
-    for &index in &pass0 {
-        let key_idx = usize::try_from(index).unwrap_or(0);
-        let bucket = usize::from(keys[key_idx] >> 8);
+    for &(hi_byte, index) in &pass0 {
+        let bucket = usize::from(hi_byte);
         let dst = counts_hi[bucket];
         counts_hi[bucket] = dst.wrapping_add(1);
         pass1[dst] = index;
@@ -502,7 +510,7 @@ struct LocalBucketPart {
 
 fn bucket_positions_chunk(
     positions: &[[f32; 3]],
-    base: usize,
+    base: u32,
     view: &View,
     near: f32,
     far: f32,
@@ -522,21 +530,23 @@ fn bucket_positions_chunk(
     offsets.copy_from_slice(&bounds[..256]);
     let mut lo = vec![0_u8; len];
     let mut idx = vec![0_u32; len];
-    for (local_i, &key) in keys.iter().enumerate() {
+    let mut cur_idx = base;
+    for &key in &keys {
         let [lo_byte, hi_byte] = key.to_le_bytes();
         let hi = usize::from(hi_byte);
         let dst = offsets[hi];
         offsets[hi] = dst.wrapping_add(1);
         lo[dst] = lo_byte;
-        idx[dst] = u32::try_from(base.saturating_add(local_i)).unwrap_or(u32::MAX);
+        idx[dst] = cur_idx;
+        cur_idx = cur_idx.saturating_add(1);
     }
     debug_assert_eq!(bounds[256], len);
     LocalBucketPart { bounds, lo, idx }
 }
 
-fn bucket_keys_chunk(keys: &[u16], base: usize) -> LocalBucketPart {
+fn bucket_keys_chunk(keys: &[u16], base: u32) -> LocalBucketPart {
     let len = keys.len();
-    debug_assert!(u32::try_from(base.saturating_add(len)).is_ok());
+    debug_assert!(u32::try_from(len).is_ok());
     let mut counts = [0_usize; 256];
     for &key in keys {
         let hi = usize::from(key >> 8);
@@ -547,13 +557,15 @@ fn bucket_keys_chunk(keys: &[u16], base: usize) -> LocalBucketPart {
     offsets.copy_from_slice(&bounds[..256]);
     let mut lo = vec![0_u8; len];
     let mut idx = vec![0_u32; len];
-    for (local_i, &key) in keys.iter().enumerate() {
+    let mut cur_idx = base;
+    for &key in keys {
         let [lo_byte, hi_byte] = key.to_le_bytes();
         let hi = usize::from(hi_byte);
         let dst = offsets[hi];
         offsets[hi] = dst.wrapping_add(1);
         lo[dst] = lo_byte;
-        idx[dst] = u32::try_from(base.saturating_add(local_i)).unwrap_or(u32::MAX);
+        idx[dst] = cur_idx;
+        cur_idx = cur_idx.saturating_add(1);
     }
     debug_assert_eq!(bounds[256], len);
     LocalBucketPart { bounds, lo, idx }

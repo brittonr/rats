@@ -16,8 +16,8 @@ use super::LoadLimits;
 use crate::error::SplatError;
 use crate::math::{SH_C0, normalize_quaternion, sigmoid};
 use crate::primitive::{
-    Gaussian, MeshVertex, PrimitiveSet, SH_REST_COEFFICIENTS, ShCoefficients, SplatScene,
-    TriangleMesh,
+    Gaussian, GaussianCloud, MeshVertex, PrimitiveSet, SH_REST_COEFFICIENTS, ShCoefficients,
+    SplatScene, TriangleMesh,
 };
 
 const FORMAT: &str = "ply";
@@ -300,7 +300,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
         });
     };
     let mut reader = Reader::new(body, header.format);
-    let mut gaussians = Vec::new();
+    let mut gaussians = GaussianCloud::new();
     let mut vertices = Vec::new();
     let mut faces: Vec<[u32; 3]> = Vec::new();
     let mut face_colors: Vec<[f32; 4]> = Vec::new();
@@ -353,7 +353,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
     if !any_face_color {
         face_colors.clear();
     }
-    debug_assert_eq!(vertex_count as usize, vertices.len());
+    debug_assert_eq!(usize::try_from(vertex_count), Ok(vertices.len()));
     Ok(SplatScene::new().with_set(PrimitiveSet::Mesh(TriangleMesh {
         vertices,
         faces,
@@ -366,7 +366,7 @@ fn read_vertices(
     element: &Element,
     limits: &LoadLimits,
     mode: VertexMode,
-    gaussians: &mut Vec<Gaussian>,
+    gaussians: &mut GaussianCloud,
     vertices: &mut Vec<MeshVertex>,
 ) -> Result<(), SplatError> {
     let count = usize::try_from(element.count).map_err(|_| SplatError::Malformed {
@@ -380,9 +380,15 @@ fn read_vertices(
         });
     }
     debug_assert!(count as u64 <= limits.max_vertices);
-    vertices.reserve(count);
-    gaussians.reserve(count);
+    match mode {
+        VertexMode::Gaussian => gaussians.reserve(count),
+        VertexMode::Mesh => vertices.reserve(count),
+    }
     for index in 0..count {
+        let index_u32 = u32::try_from(index).map_err(|_| SplatError::Malformed {
+            format: FORMAT,
+            detail: "vertex index exceeds u32".to_string(),
+        })?;
         let mut x = 0.0_f64;
         let mut y = 0.0_f64;
         let mut z = 0.0_f64;
@@ -451,9 +457,7 @@ fn read_vertices(
         }
         let position = [x as f32, y as f32, z as f32];
         if !position.iter().all(|value| value.is_finite()) {
-            return Err(SplatError::NonFinite {
-                index: u32::try_from(index).unwrap_or(u32::MAX),
-            });
+            return Err(SplatError::NonFinite { index: index_u32 });
         }
         match mode {
             VertexMode::Gaussian => {
@@ -466,9 +470,7 @@ fn read_vertices(
                     .iter()
                     .all(|value| value.is_finite() && *value > 0.0)
                 {
-                    return Err(SplatError::NonFinite {
-                        index: u32::try_from(index).unwrap_or(u32::MAX),
-                    });
+                    return Err(SplatError::NonFinite { index: index_u32 });
                 }
                 let colour = match (dc[0], dc[1], dc[2]) {
                     (Some(red), Some(green), Some(blue)) => [
@@ -484,7 +486,7 @@ fn read_vertices(
                     rotation[3] as f32,
                     rotation[0] as f32,
                 ]);
-                let higher_sh = decode_rest_sh(&rest, index)?;
+                let higher_sh = decode_rest_sh(&rest, index_u32)?;
                 gaussians.push(Gaussian {
                     position,
                     scale: linear_scale,
@@ -508,7 +510,7 @@ fn read_vertices(
 
 /// Decodes 3DGS `f_rest_*` values, which are channel-major and may hold
 /// degrees 1 (9 values), 2 (24) or 3 (45).
-fn decode_rest_sh(values: &[f32], index: usize) -> Result<Option<ShCoefficients>, SplatError> {
+fn decode_rest_sh(values: &[f32], index: u32) -> Result<Option<ShCoefficients>, SplatError> {
     let (degree, per_channel) = match values.len() {
         0 => return Ok(None),
         9 => (1, 3),
@@ -532,9 +534,7 @@ fn decode_rest_sh(values: &[f32], index: usize) -> Result<Option<ShCoefficients>
     }
     ShCoefficients::from_channel_major(degree, channel_major)
         .map(Some)
-        .ok_or(SplatError::NonFinite {
-            index: u32::try_from(index).unwrap_or(u32::MAX),
-        })
+        .ok_or(SplatError::NonFinite { index })
 }
 
 fn read_faces(

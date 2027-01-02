@@ -539,10 +539,7 @@ fn sh_gpu_matches_cpu_within_tolerance() {
         worst_at.1,
         worst_at.2,
         worst_at.3,
-        gaussians[worst_at.0]
-            .higher_sh
-            .as_ref()
-            .map(|sh| sh.degree())
+        gaussians.higher_sh(worst_at.0).map(|sh| sh.degree())
     );
     assert!(worst < 1.0e-4, "SH GPU/CPU error {worst} exceeds 1e-4");
     assert!(scene.sets().iter().all(

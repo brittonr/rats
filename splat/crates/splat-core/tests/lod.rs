@@ -27,7 +27,7 @@ fn gaussian(position: [f32; 3], scale: f32, opacity: f32, color: [f32; 3]) -> Ga
 }
 
 fn gaussian_scene(items: Vec<Gaussian>) -> SplatScene {
-    SplatScene::new().with_set(PrimitiveSet::Gaussians(items))
+    SplatScene::new().with_set(PrimitiveSet::Gaussians(items.into()))
 }
 
 fn triangle_scene(items: Vec<SoftTriangle>) -> SplatScene {
@@ -240,12 +240,9 @@ fn budgeted_render_is_deterministic_and_drops_contributions() {
 #[test]
 fn zero_budget_submits_nothing_and_keeps_meshes() {
     let scene = SplatScene::new()
-        .with_set(PrimitiveSet::Gaussians(vec![gaussian(
-            [0.0, 0.0, 0.0],
-            0.3,
-            1.0,
-            [1.0, 1.0, 1.0],
-        )]))
+        .with_set(PrimitiveSet::Gaussians(
+            vec![gaussian([0.0, 0.0, 0.0], 0.3, 1.0, [1.0, 1.0, 1.0])].into(),
+        ))
         .with_set(PrimitiveSet::Mesh(TriangleMesh {
             vertices: vec![
                 MeshVertex {

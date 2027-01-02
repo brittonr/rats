@@ -194,7 +194,7 @@ pub struct TriangleMesh {
 /// A homogeneous set of primitives of one kind.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PrimitiveSet {
-    Gaussians(Vec<Gaussian>),
+    Gaussians(GaussianCloud),
     SoftTriangles(Vec<SoftTriangle>),
     Mesh(TriangleMesh),
 }
@@ -259,13 +259,100 @@ pub struct GaussianCloud {
 }
 
 impl GaussianCloud {
+    /// Hot SoA byte footprint per Gaussian (positions + scales + rotations + opacities + colors).
+    pub const HOT_BYTES_PER_GAUSSIAN: usize = std::mem::size_of::<[f32; 3]>()
+        .saturating_add(std::mem::size_of::<[f32; 3]>())
+        .saturating_add(std::mem::size_of::<[f32; 4]>())
+        .saturating_add(std::mem::size_of::<f32>())
+        .saturating_add(std::mem::size_of::<[f32; 3]>());
+
+    /// Creates an empty Gaussian cloud.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            positions: Vec::new(),
+            scales: Vec::new(),
+            rotations: Vec::new(),
+            opacities: Vec::new(),
+            colors: Vec::new(),
+            higher_sh: Vec::new(),
+        }
+    }
+
+    /// Creates an empty Gaussian cloud with preallocated capacity for `capacity` Gaussians.
+    #[must_use]
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            positions: Vec::with_capacity(capacity),
+            scales: Vec::with_capacity(capacity),
+            rotations: Vec::with_capacity(capacity),
+            opacities: Vec::with_capacity(capacity),
+            colors: Vec::with_capacity(capacity),
+            higher_sh: Vec::new(),
+        }
+    }
+
+    /// Reserves capacity for at least `additional` more Gaussians in the hot SoA arrays.
+    pub fn reserve(&mut self, additional: usize) {
+        self.positions.reserve(additional);
+        self.scales.reserve(additional);
+        self.rotations.reserve(additional);
+        self.opacities.reserve(additional);
+        self.colors.reserve(additional);
+    }
+
+    /// Fallibly reserves exact capacity for `additional` more Gaussians in the hot SoA arrays.
+    pub fn try_reserve_exact(
+        &mut self,
+        additional: usize,
+    ) -> Result<(), std::collections::TryReserveError> {
+        self.positions.try_reserve_exact(additional)?;
+        self.scales.try_reserve_exact(additional)?;
+        self.rotations.try_reserve_exact(additional)?;
+        self.opacities.try_reserve_exact(additional)?;
+        self.colors.try_reserve_exact(additional)?;
+        Ok(())
+    }
+
+    /// Appends one [`Gaussian`] to the cloud in SoA layout.
+    pub fn push(&mut self, item: Gaussian) {
+        let index = self.positions.len();
+        self.positions.push(item.position);
+        self.scales.push(item.scale);
+        self.rotations.push(item.rotation);
+        self.opacities.push(item.opacity);
+        self.colors.push(item.color);
+        if let Some(sh) = item.higher_sh
+            && let Ok(idx) = u32::try_from(index)
+        {
+            self.higher_sh.push((idx, sh));
+        }
+    }
+
+    /// Shortens the cloud, keeping the first `len` Gaussians.
+    pub fn truncate(&mut self, len: usize) {
+        self.positions.truncate(len);
+        self.scales.truncate(len);
+        self.rotations.truncate(len);
+        self.opacities.truncate(len);
+        self.colors.truncate(len);
+        self.higher_sh
+            .retain(|&(idx, _)| usize::try_from(idx).is_ok_and(|i| i < len));
+    }
+
+    /// Converts an owned AoS vector of [`Gaussian`] primitives into compact SoA storage.
+    #[must_use]
+    pub fn from_vec(items: Vec<Gaussian>) -> Self {
+        Self::from_gaussians(&items)
+    }
+
     /// Converts an AoS slice of [`Gaussian`] primitives into compact SoA storage.
     #[must_use]
     pub fn from_gaussians(items: &[Gaussian]) -> Self {
         let len = items.len();
         debug_assert!(u32::try_from(len).is_ok());
         if len == 0 {
-            return Self::default();
+            return Self::new();
         }
         let mut positions = vec![[0.0_f32; 3]; len];
         let mut scales = vec![[0.0_f32; 3]; len];
@@ -351,30 +438,43 @@ impl GaussianCloud {
 
     /// Reconstructs AoS [`Gaussian`] values in submission order.
     #[must_use]
+    pub fn to_vec(&self) -> Vec<Gaussian> {
+        self.iter().collect()
+    }
+
+    /// Reconstructs AoS [`Gaussian`] values in submission order.
+    #[must_use]
     pub fn to_gaussians(&self) -> Vec<Gaussian> {
-        let len = self.positions.len();
-        debug_assert_eq!(self.scales.len(), len);
-        debug_assert_eq!(self.colors.len(), len);
-        let mut out = Vec::with_capacity(len);
-        let mut sh_cursor = 0_usize;
-        for index in 0..len {
-            let higher_sh = match self.higher_sh.get(sh_cursor) {
-                Some(&(sh_index, sh)) if usize::try_from(sh_index).ok() == Some(index) => {
-                    sh_cursor = sh_cursor.saturating_add(1);
-                    Some(sh)
-                }
-                _ => None,
-            };
-            out.push(Gaussian {
-                position: self.positions[index],
-                scale: self.scales[index],
-                rotation: self.rotations[index],
-                opacity: self.opacities[index],
-                color: self.colors[index],
-                higher_sh,
-            });
+        self.to_vec()
+    }
+
+    /// Reconstructs the [`Gaussian`] at `index`, or `None` if out of bounds.
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<Gaussian> {
+        let position = *self.positions.get(index)?;
+        let scale = *self.scales.get(index)?;
+        let rotation = *self.rotations.get(index)?;
+        let opacity = *self.opacities.get(index)?;
+        let color = *self.colors.get(index)?;
+        let higher_sh = self.higher_sh(index).copied();
+        Some(Gaussian {
+            position,
+            scale,
+            rotation,
+            opacity,
+            color,
+            higher_sh,
+        })
+    }
+
+    /// Sequential iterator over reconstructed [`Gaussian`] values in submission order.
+    #[must_use]
+    pub fn iter(&self) -> GaussianCloudIter<'_> {
+        GaussianCloudIter {
+            cloud: self,
+            index: 0,
+            sh_cursor: 0,
         }
-        out
     }
 
     /// Number of Gaussians stored in this cloud.
@@ -425,6 +525,23 @@ impl GaussianCloud {
         !self.higher_sh.is_empty()
     }
 
+    /// Highest spherical-harmonics degree carried by any Gaussian in this cloud.
+    #[must_use]
+    pub fn max_sh_degree(&self) -> u8 {
+        self.higher_sh
+            .iter()
+            .map(|(_, sh)| sh.degree())
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Looks up higher-order SH coefficients for primitive `index`.
+    #[must_use]
+    pub fn higher_sh(&self, index: usize) -> Option<&ShCoefficients> {
+        let key = u32::try_from(index).ok()?;
+        self.higher_sh_for(key)
+    }
+
     /// Looks up higher-order SH coefficients for primitive `index`.
     #[must_use]
     pub fn higher_sh_for(&self, index: u32) -> Option<&ShCoefficients> {
@@ -472,63 +589,109 @@ impl GaussianCloud {
     }
 }
 
+/// Sequential iterator yielding reconstructed [`Gaussian`] values from a [`GaussianCloud`].
+#[derive(Clone, Debug)]
+pub struct GaussianCloudIter<'a> {
+    cloud: &'a GaussianCloud,
+    index: usize,
+    sh_cursor: usize,
+}
+
+impl Iterator for GaussianCloudIter<'_> {
+    type Item = Gaussian;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let index = self.index;
+        debug_assert!(self.cloud.positions.len() == self.cloud.scales.len());
+        let position = *self.cloud.positions.get(index)?;
+        let scale = *self.cloud.scales.get(index)?;
+        let rotation = *self.cloud.rotations.get(index)?;
+        let opacity = *self.cloud.opacities.get(index)?;
+        let color = *self.cloud.colors.get(index)?;
+        self.index = index.saturating_add(1);
+        debug_assert!(self.index <= self.cloud.positions.len());
+        let higher_sh = match self.cloud.higher_sh.get(self.sh_cursor) {
+            Some(&(sh_index, sh)) if usize::try_from(sh_index).ok() == Some(index) => {
+                self.sh_cursor = self.sh_cursor.saturating_add(1);
+                Some(sh)
+            }
+            _ => None,
+        };
+        Some(Gaussian {
+            position,
+            scale,
+            rotation,
+            opacity,
+            color,
+            higher_sh,
+        })
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = self.cloud.positions.len().saturating_sub(self.index);
+        (remaining, Some(remaining))
+    }
+}
+
+impl ExactSizeIterator for GaussianCloudIter<'_> {}
+impl std::iter::FusedIterator for GaussianCloudIter<'_> {}
+
+impl<'a> IntoIterator for &'a GaussianCloud {
+    type Item = Gaussian;
+    type IntoIter = GaussianCloudIter<'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl From<Vec<Gaussian>> for GaussianCloud {
+    fn from(items: Vec<Gaussian>) -> Self {
+        Self::from_vec(items)
+    }
+}
+
+impl From<&[Gaussian]> for GaussianCloud {
+    fn from(items: &[Gaussian]) -> Self {
+        Self::from_gaussians(items)
+    }
+}
+
+impl FromIterator<Gaussian> for GaussianCloud {
+    fn from_iter<T: IntoIterator<Item = Gaussian>>(iter: T) -> Self {
+        let iter = iter.into_iter();
+        let (lower, _) = iter.size_hint();
+        let mut cloud = Self::with_capacity(lower);
+        for item in iter {
+            cloud.push(item);
+        }
+        cloud
+    }
+}
+
 /// A renderer-neutral splat scene.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SplatScene {
     sets: Vec<PrimitiveSet>,
-    soa_cache: std::sync::OnceLock<Vec<Option<GaussianCloud>>>,
-}
-
-impl Clone for SplatScene {
-    fn clone(&self) -> Self {
-        Self {
-            sets: self.sets.clone(),
-            soa_cache: std::sync::OnceLock::new(),
-        }
-    }
-}
-
-impl std::fmt::Debug for SplatScene {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SplatScene")
-            .field("sets", &self.sets)
-            .finish()
-    }
-}
-
-impl Default for SplatScene {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl PartialEq for SplatScene {
-    fn eq(&self, other: &Self) -> bool {
-        self.sets == other.sets
-    }
 }
 
 impl SplatScene {
     /// Creates an empty scene.
     #[must_use]
-    pub fn new() -> Self {
-        Self {
-            sets: Vec::new(),
-            soa_cache: std::sync::OnceLock::new(),
-        }
+    pub const fn new() -> Self {
+        Self { sets: Vec::new() }
     }
 
     /// Appends a primitive set and returns the scene.
     #[must_use]
     pub fn with_set(mut self, set: PrimitiveSet) -> Self {
         self.sets.push(set);
-        let _ = self.soa_cache.take();
         self
     }
 
     /// Appends a primitive set.
     pub fn push(&mut self, set: PrimitiveSet) {
         self.sets.push(set);
-        let _ = self.soa_cache.take();
     }
 
     /// The scene's primitive sets in submission order.
@@ -540,23 +703,16 @@ impl SplatScene {
     /// Mutable access to the sets, for fixture construction that assigns
     /// per-face colours or replaces a generated set.
     pub fn sets_mut(&mut self) -> &mut [PrimitiveSet] {
-        let _ = self.soa_cache.take();
         &mut self.sets
     }
 
-    /// Lazily-cached compact SoA [`GaussianCloud`] for Gaussian set `set_index`.
+    /// Compact SoA [`GaussianCloud`] for Gaussian set `set_index`, if present.
     #[must_use]
     pub fn gaussian_cloud(&self, set_index: usize) -> Option<&GaussianCloud> {
-        let cache = self.soa_cache.get_or_init(|| {
-            self.sets
-                .iter()
-                .map(|set| match set {
-                    PrimitiveSet::Gaussians(items) => Some(GaussianCloud::from_gaussians(items)),
-                    PrimitiveSet::SoftTriangles(_) | PrimitiveSet::Mesh(_) => None,
-                })
-                .collect()
-        });
-        cache.get(set_index).and_then(Option::as_ref)
+        match self.sets.get(set_index) {
+            Some(PrimitiveSet::Gaussians(cloud)) => Some(cloud),
+            _ => None,
+        }
     }
 
     /// Whether the scene contains no primitive sets.
@@ -581,11 +737,7 @@ impl SplatScene {
             capabilities.needs_blending |= set.kind().needs_blending();
             capabilities.has_opaque_mesh |= matches!(set, PrimitiveSet::Mesh(_));
             let degree = match set {
-                PrimitiveSet::Gaussians(items) => items
-                    .iter()
-                    .filter_map(|item| item.higher_sh.map(ShCoefficients::degree))
-                    .max()
-                    .unwrap_or(0),
+                PrimitiveSet::Gaussians(cloud) => cloud.max_sh_degree(),
                 PrimitiveSet::SoftTriangles(items) => items
                     .iter()
                     .filter_map(|item| item.higher_sh.map(ShCoefficients::degree))

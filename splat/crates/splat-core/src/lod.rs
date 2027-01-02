@@ -328,10 +328,9 @@ fn select_lod_unbudgeted(
         let set_layout = layout.and_then(|layout| layout.set(set_index));
         match set {
             PrimitiveSet::Mesh(_) => orders.push(SortOrder::Submission),
-            PrimitiveSet::Gaussians(items) => {
-                let cloud = scene.gaussian_cloud(set_index);
-                let ordered = match (set_layout.filter(|s| !s.chunks.is_empty()), cloud) {
-                    (None, Some(cloud)) => {
+            PrimitiveSet::Gaussians(cloud) => {
+                let ordered = match set_layout.filter(|s| !s.chunks.is_empty()) {
+                    None => {
                         let chunks = collect_gaussians_cloud_pairs_parallel(
                             cloud,
                             context,
@@ -339,8 +338,8 @@ fn select_lod_unbudgeted(
                         );
                         radix_sort_keyed_chunks(&chunks, true)
                     }
-                    (Some(set_chunks), Some(cloud)) => {
-                        let mut pairs = Vec::with_capacity(items.len());
+                    Some(set_chunks) => {
+                        let mut pairs = Vec::with_capacity(cloud.len());
                         visit_chunks_impl(
                             set_chunks,
                             context,
@@ -354,7 +353,6 @@ fn select_lod_unbudgeted(
                         );
                         radix_sort_keyed_chunks(&[pairs], false)
                     }
-                    (_, None) => Vec::new(),
                 };
                 stats[set_index].submitted = ordered.len();
                 orders.push(SortOrder::Radix(ordered));
@@ -427,39 +425,35 @@ fn select_lod_budgeted(
     for (set_index, set) in scene.sets().iter().enumerate() {
         let set_layout = layout.and_then(|layout| layout.set(set_index));
         match set {
-            PrimitiveSet::Gaussians(_) => {
-                if let Some(cloud) = scene.gaussian_cloud(set_index) {
-                    match set_layout.filter(|s| !s.chunks.is_empty()) {
-                        None => {
-                            collect_gaussians_cloud_candidates_parallel(
+            PrimitiveSet::Gaussians(cloud) => match set_layout.filter(|s| !s.chunks.is_empty()) {
+                None => {
+                    collect_gaussians_cloud_candidates_parallel(
+                        set_index,
+                        cloud,
+                        context,
+                        &mut stats[set_index],
+                        &mut candidates,
+                    );
+                }
+                Some(set_chunks) => {
+                    visit_chunks_impl(
+                        set_chunks,
+                        context,
+                        &mut chunk_stats,
+                        |indices, set_stats| {
+                            collect_gaussians_cloud_candidates_indexed(
                                 set_index,
                                 cloud,
+                                indices,
                                 context,
-                                &mut stats[set_index],
+                                set_stats,
                                 &mut candidates,
                             );
-                        }
-                        Some(set_chunks) => {
-                            visit_chunks_impl(
-                                set_chunks,
-                                context,
-                                &mut chunk_stats,
-                                |indices, set_stats| {
-                                    collect_gaussians_cloud_candidates_indexed(
-                                        set_index,
-                                        cloud,
-                                        indices,
-                                        context,
-                                        set_stats,
-                                        &mut candidates,
-                                    );
-                                },
-                                &mut stats[set_index],
-                            );
-                        }
-                    }
+                        },
+                        &mut stats[set_index],
+                    );
                 }
-            }
+            },
             PrimitiveSet::SoftTriangles(items) => match set_layout.filter(|s| !s.chunks.is_empty())
             {
                 None => {
